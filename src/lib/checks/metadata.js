@@ -199,12 +199,16 @@ export async function fetchMetadataFacts(input) {
   const token2022 = mintBytes ? parseToken2022Metadata(mintBytes) : null;
 
   const primary = metaplex ?? token2022;
-  const metadataMutable = primary ? primary.metadataMutable : null;
+  const hasMetaplex = metaplex !== null;
+  const hasToken2022 = token2022 !== null;
+  const metadataMutable = (!hasMetaplex && !hasToken2022)
+    ? null
+    : Boolean(metaplex?.metadataMutable || token2022?.metadataMutable);
 
   // Off-chain layer: fetch the metadata JSON for social links.
   let socials = [];
   let socialsStatus = "not-checked";
-  const uri = primary?.uri ?? null;
+  const uri = (primary?.uri || token2022?.uri || metaplex?.uri) ?? null;
   if (checkSocials && uri && /^https?:\/\//i.test(uri) && typeof fetchImpl === "function") {
     let metadataJson = null;
     try {
@@ -220,13 +224,23 @@ export async function fetchMetadataFacts(input) {
     socialsStatus = uri ? "not-checked" : "no-uri";
   }
 
-  const headline = metadataMutable === null
-    ? "Metadata check complete: no readable metadata account was found for this mint, so mutability is unknown — not clean, not flagged."
-    : metadataMutable
-      ? "Metadata check found this token's metadata can still be changed by its update authority — name and image can be swapped after purchase."
-      : primary.updateAuthority === null
-        ? "Metadata check strengthens this result: the metadata update authority is revoked, so the token's name and image are locked."
-        : "Metadata check strengthens this result: the metadata isMutable flag is false, so the token's name and image are locked.";
+  let headline;
+  if (metadataMutable === null) {
+    headline = "Metadata check complete: no readable metadata account was found for this mint, so mutability is unknown — not clean, not flagged.";
+  } else if (metadataMutable) {
+    if (metaplex && !metaplex.metadataMutable && token2022?.metadataMutable) {
+      headline = "Metadata check found Token-2022 metadata extension can still be changed by its update authority (even though the Metaplex metadata account is immutable) — name and image can be changed after purchase.";
+    } else if (token2022 && !token2022.metadataMutable && metaplex?.metadataMutable) {
+      headline = "Metadata check found Metaplex metadata can still be changed by its update authority (even though Token-2022 metadata is immutable) — name and image can be swapped after purchase.";
+    } else {
+      headline = "Metadata check found this token's metadata can still be changed by its update authority — name and image can be swapped after purchase.";
+    }
+  } else {
+    const authorityRevoked = (!metaplex || metaplex.updateAuthority === null) && (!token2022 || token2022.updateAuthority === null);
+    headline = authorityRevoked
+      ? "Metadata check strengthens this result: the metadata update authority is revoked, so the token's name and image are locked."
+      : "Metadata check strengthens this result: the metadata isMutable flag is false, so the token's name and image are locked.";
+  }
 
   return {
     kind: "metadata-facts",

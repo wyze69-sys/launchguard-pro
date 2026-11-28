@@ -882,7 +882,9 @@ async function main(argv) {
     mode: args.full ? "full" : "gate",
     ...(extraGates !== undefined ? { extraGates } : {}),
   });
-  emit(output, { human: args.human, headline });
+  const hasFloor = output.confidence?.reasons?.some((r) => /Holder count is a floor/i.test(r));
+  const humanHeadline = hasFloor ? `${headline} · holder_count is a floor (>=20)` : headline;
+  emit(output, { human: args.human, headline: humanHeadline });
   return exitCode;
 }
 

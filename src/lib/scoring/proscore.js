@@ -263,7 +263,9 @@ function deepContribution(signal, source, deepResult, notAvailableReason) {
       cand.status === 'not-available'
         ? (deepResult.reason ?? 'This deep signal could not be evaluated for this mint. Recorded as not available; it contributes nothing.')
         : truncated
-          ? `${cand.weightNote ?? ''} Coverage is truncated: the weight of this signal is carried with its coverage, per §10.2 — a cluster or history computed from truncated history weighs less via confidence, never silently at full strength.`.trim()
+          ? weight === null
+            ? `${cand.weightNote ?? ''} Coverage is truncated: this fact-only signal carries no numeric/level weight and applies only within the walked history coverage.`.trim()
+            : `${cand.weightNote ?? ''} Coverage is truncated: this signal is carried with its coverage rather than omitted, per §10.2 — a cluster or history computed from truncated history weighs less via confidence, never silently at full strength.`.trim()
           : (cand.weightNote ?? 'Deep signal evaluated; carried with its coverage attached (§10.2).'),
   };
 }
@@ -536,10 +538,13 @@ export function buildProAssessment(input) {
   // itemised evidence beneath the contributions).
   if (deep?.fundingCluster?.groups?.length) {
     for (const g of deep.fundingCluster.groups) {
+      const scopeClause = g.truncated
+        ? ' Walk coverage was truncated, so this reflects the earliest funder observed within the walked window only (not verified as true earliest).'
+        : '';
       facts.push({
         key: 'shared-funding-group',
         class: 3,
-        text: `Owners of ${g.sharePct ?? 'an unknown share'}% of supply share earliest observed funder ${g.funder} (funded ${g.ownersFunded} of the top-holder owners). Shared funding is evidence of a relationship, not proof of coordination.`,
+        text: `Owners of ${g.sharePct ?? 'an unknown share'}% of supply share earliest observed funder ${g.funder} (funded ${g.ownersFunded} of the top-holder owners). Shared funding is evidence of a relationship, not proof of coordination.${scopeClause}`,
         source: 'step7 deep.js U3 shared-funding report',
       });
     }
@@ -607,8 +612,16 @@ export function buildProAssessment(input) {
     headline =
       `Pro deep-signal check found a ${deepHighestWeight}-weight warning (${weightedSignals}) on top of the core score; itemised signal coverage is listed below.`;
   } else if (riskReduction) {
-    headline =
-      `Pro LP-control check strengthens this result: ${riskReduction.evidence.combinedPercent}% of LP supply is incinerator-held or locked beyond 6 months, so no single party can pull the majority of this pool\u2019s liquidity.`;
+    const hasLongLocks = (() => {
+      try {
+        return BigInt(riskReduction.evidence.longLockedRaw ?? '0') > 0n;
+      } catch {
+        return false;
+      }
+    })();
+    headline = hasLongLocks
+      ? `Pro LP-control check strengthens this result: ${riskReduction.evidence.combinedPercent}% of LP supply is incinerator-held or locked beyond 6 months, so no single party can pull the majority of this pool\u2019s liquidity while these locks remain active.`
+      : `Pro LP-control check strengthens this result: ${riskReduction.evidence.combinedPercent}% of LP supply is incinerator-held (irrecoverable), so no single party can pull the majority of this pool\u2019s liquidity.`;
   } else if (lp !== null && lp.applicable) {
     const unclassPctStr = lp.buckets?.unclassified?.percent ?? null;
     const unclassNum = unclassPctStr === null ? null : Number(unclassPctStr);

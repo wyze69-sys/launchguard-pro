@@ -64,8 +64,9 @@ const CAUSE_CLASS_LABELS = {
  */
 export function successWording({ amount, venue, slot, dust = false }) {
   const dustLabel = dust ? " (dust-size probe)" : "";
+  const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `A sell of ${amount} via ${venue} simulated successfully at slot ${slot}${dustLabel}. ` +
+    `A sell of ${amount} via ${venue} simulated successfully${slotPart}${dustLabel}. ` +
     "This proves only that this sell, of this size, by this account, at this moment, passed. " +
     "A larger sell, a sell by a different account, or a later sell can still fail — " +
     "size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass " +
@@ -78,9 +79,10 @@ export function successWording({ amount, venue, slot, dust = false }) {
  *  sellability) is stated in the wording itself. */
 export function transferSuccessWording({ amount, holderAccount, slot, dust = false }) {
   const dustLabel = dust ? " (dust-size probe)" : "";
+  const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `A transfer of ${amount} out of holder account ${holderAccount} simulated successfully ` +
-    `at slot ${slot} via the transfer probe (layer 3)${dustLabel}. This proves only that this ` +
+    `A transfer of ${amount} out of holder account ${holderAccount} simulated successfully` +
+    `${slotPart} via the transfer probe (layer 3)${dustLabel}. This proves only that this ` +
     "account could transfer this amount, at this moment, in simulation. It proves " +
     "transferability of that account, not DEX sellability: no route was used, no pool was " +
     "touched, and a real sell, a larger amount, a different account, or a later attempt can " +
@@ -93,8 +95,9 @@ export function transferSuccessWording({ amount, holderAccount, slot, dust = fal
 export function failureWording({ amount, venue, slot, reason, causeClass, dust = false }) {
   const dustLabel = dust ? " (dust-size probe)" : "";
   const cls = CAUSE_CLASS_LABELS[causeClass] ?? "inconclusive";
+  const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `A sell of ${amount} via ${venue} failed in simulation at slot ${slot}${dustLabel}: ` +
+    `A sell of ${amount} via ${venue} failed in simulation${slotPart}${dustLabel}: ` +
     `${reason} (cause class: ${cls}). This proves only that this sell, of this size, by this ` +
     "account, at this moment, failed in simulation. It is not a finding about any other " +
     "amount, account, or moment."
@@ -550,7 +553,7 @@ function baseResult(mint, holder, amountRaw, dust) {
 
 function finishSuccess(result, { venue, slot, wording }) {
   result.verdict = "succeeded";
-  result.verdict_text = "sell simulation succeeded";
+  result.verdict_text = wording;
   result.evidence.venue = venue;
   result.evidence.slot = slot;
   result.wording = wording;
@@ -589,7 +592,6 @@ function finishFailure(result, { venue, slot, reason, causeClass, err, logs }) {
 
 function finishUnknown(result, { venue, slot = null, reason, err = null, logs = [] }) {
   result.verdict = "unknown";
-  result.verdict_text = "unknown";
   result.cause_class = CAUSE_CLASSES.INCONCLUSIVE;
   result.reason = reason;
   result.evidence.venue = venue;
@@ -603,6 +605,7 @@ function finishUnknown(result, { venue, slot = null, reason, err = null, logs = 
     reason,
     dust: result.dust,
   });
+  result.verdict_text = result.wording;
   return result;
 }
 
@@ -1290,11 +1293,21 @@ export function classifyStructuredFailure(err, context = {}) {
  *  the reason live in the evidence fields. */
 export function roundTripSuccessWording({ buyAmountLabel, tokenAmountLabel, venue, slot, lossPct, dust = false, measured = true }) {
   const dustLabel = dust ? " (dust-size probe)" : "";
-  const lossLabel = measured ? "measured round-trip loss" : "round-trip loss";
+  const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
+  const lossNum = Number(lossPct);
+  const isGain = Number.isFinite(lossNum) && lossNum < 0;
+  const absPct = isGain ? Math.abs(lossNum).toFixed(4) : lossPct;
+  const outcomeClause = isGain
+    ? (measured
+        ? `for a measured net gain of ${absPct}%`
+        : `for a net gain of ${absPct}% (quote-derived basis)`)
+    : (measured
+        ? `for a measured round-trip loss of ${lossPct}%`
+        : `for a round-trip loss of ${lossPct}% (quote-derived basis)`);
   return (
-    `A round trip of ${buyAmountLabel} via ${venue} simulated successfully at slot ${slot}${dustLabel}: ` +
+    `A round trip of ${buyAmountLabel} via ${venue} simulated successfully${slotPart}${dustLabel}: ` +
     `the buy leg received ${tokenAmountLabel} and the sell leg sold that full amount back, ` +
-    `for a ${lossLabel} of ${lossPct}%. ` +
+    `${outcomeClause}. ` +
     "This proves only that this round trip, of this size, by this account, at this moment, passed. " +
     "A larger round trip, a round trip by a different account, or a later round trip can still fail — " +
     "size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass " +
@@ -1918,9 +1931,16 @@ export async function runRoundTripSimulation(mint, options = {}) {
   result.round_trip_loss_pct = lossPctString(buyIn, sellOut);
   result.round_trip_loss_raw = (BigInt(buyIn) - BigInt(sellOut)).toString();
   result.verdict = "succeeded";
-  result.verdict_text = measuredOut
-    ? `round-trip simulation succeeded: measured round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue}`
-    : `round-trip simulation succeeded: round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue}`;
+  const lossNum = Number(result.round_trip_loss_pct);
+  const isGain = Number.isFinite(lossNum) && lossNum < 0;
+  const absPct = isGain ? Math.abs(lossNum).toFixed(4) : result.round_trip_loss_pct;
+  result.verdict_text = isGain
+    ? (measuredOut
+        ? `round-trip simulation succeeded: measured net gain ${absPct}% on ${buyAmountLabel} via ${venue}`
+        : `round-trip simulation succeeded: net gain ${absPct}% on ${buyAmountLabel} via ${venue} (quote-derived basis)`)
+    : (measuredOut
+        ? `round-trip simulation succeeded: measured round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue}`
+        : `round-trip simulation succeeded: round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue} (quote-derived basis)`);
   result.evidence.venue = venue;
   result.evidence.slot = sellSlot;
   result.wording = roundTripSuccessWording({

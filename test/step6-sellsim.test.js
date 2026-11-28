@@ -104,7 +104,7 @@ test("layer 2: recorded live quote + recorded simulation -> succeeded, balance c
     tokenProgramId: liveHolder.programId,
   });
   assert.equal(result.verdict, "succeeded");
-  assert.equal(result.verdict_text, "sell simulation succeeded");
+  assert.equal(result.verdict_text, result.wording);
   assert.equal(result.layer, 2);
   assert.equal(result.evidence.balance_change.decrease_raw, AMOUNT);
   assert.equal(result.evidence.holder_account, HOLDER.address);
@@ -226,7 +226,7 @@ test("layer 2 lamports/fee failure for the holder-payer -> unknown, NOT failed, 
     decimals: 6,
   });
   assert.equal(result.verdict, "unknown");
-  assert.equal(result.verdict_text, "unknown");
+  assert.equal(result.verdict_text, result.wording);
   assert.equal(result.cause_class, "inconclusive");
   assert.equal(result.sell_block, null);
 });
@@ -546,7 +546,7 @@ test("item4: round trip succeeds — both legs simulated, sell amount = measured
   assert.equal(result.evidence.sell_precondition.covered_by_current_balance, true);
   assert.ok(result.wording.includes("simulated successfully at slot 474726770"), result.wording);
   assert.ok(result.wording.includes("This proves only that this round trip, of this size, by this account, at this moment, passed"), result.wording);
-  assert.ok(result.wording.includes(`round-trip loss of ${rtLive.round_trip_loss_pct}%`), result.wording);
+  assert.ok(result.wording.includes("net gain of 0.0013% (quote-derived basis)"), result.wording);
   assert.equal(result.sell_block, null);
 });
 

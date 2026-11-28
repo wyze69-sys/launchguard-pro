@@ -509,10 +509,12 @@ export async function buildSharedFundingReport(input) {
 
   const top = groups[0];
   const headline = top
-    ? `Shared-funding check found ${groups.length} linked owner group(s): owners of ${top.sharePct ?? "an unknown share"}% of supply share earliest observed funder ${top.funder} (${top.ownersFunded} owners).`
+    ? `Shared-funding check found ${groups.length} linked owner group(s): owners of ${top.sharePct ?? "an unknown share"}% of supply share earliest observed funder ${top.funder} (${top.ownersFunded} owners)${top.truncated ? " within truncated walk coverage (walks hit budget or pagination limit; true earliest funder may lie earlier)" : ""}.`
     : coverage.ownersWalked === 0
       ? "Shared-funding check is not available for this mint's top holders: every top-holder account is pool/custodian/program-owned, so there are no wallet owners to walk."
-      : "Shared-funding check complete: no two walked top-holder owners share an earliest observed funder in the history read.";
+      : truncatedOwners > 0
+        ? `Shared-funding check incomplete: ${truncatedOwners} of ${coverage.ownersWalked} owner walk(s) were truncated before finding a funder; no shared earliest observed funder appeared within the walked window.`
+        : "Shared-funding check complete: no two walked top-holder owners share an earliest observed funder in the history read.";
 
   return {
     kind: "shared-funding-report",

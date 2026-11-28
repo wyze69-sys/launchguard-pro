@@ -341,3 +341,40 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
 - **Post-fix result & Windows totals:**
   - `node --test "test/*.test.js"`: **530 tests, 530 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Step 10 Part C — Sellsim, Deep, Proscore, Watch, Gate, and Metadata Wording (`C1`–`C4`, `C6`–`C11`; `C5` Deferred)
+
+- **Changed:**
+  - `C1` (`src/lib/checks/sellsim.js`): `finishSuccess` sets `result.verdict_text = wording` and `finishUnknown` sets `result.verdict_text = result.wording` so `verdict_text` carries the full amount-scoped explanatory wording instead of bare `"sell simulation succeeded"` / `"unknown"`.
+  - `C2` (`src/lib/checks/sellsim.js`): `roundTripSuccessWording` and `runRoundTripSimulation` (`verdict_text`) explicitly label unmeasured figures as `"(quote-derived basis)"` while never introducing `"measured"`.
+  - `C3` (`src/lib/checks/sellsim.js`): `successWording`, `transferSuccessWording`, `failureWording`, and `roundTripSuccessWording` guard `slot === null || slot === undefined` with `slotPart` so `"at slot null"` / `"at slot undefined"` cannot appear.
+  - `C4` (`src/lib/checks/sellsim.js`): when `Number(lossPct) < 0`, `roundTripSuccessWording` and `runRoundTripSimulation` `verdict_text` report `net gain of <abs>%` (`measured net gain` when measured; `(quote-derived basis)` when unmeasured) instead of `"loss of -<abs>%"`, leaving `result.round_trip_loss_pct` and `result.round_trip_loss_raw` signed as before.
+  - `C5` (**DEFERRED per Ruling 4**): threshold-based dust probe labelling was deferred because no dust threshold constant exists yet in the repository; addressed in the subsequent threshold round (Prompt 9c).
+  - `C6` (`src/lib/checks/deep.js`, `src/lib/scoring/proscore.js`): `buildSharedFundingReport` qualifies `headline` with `"within truncated walk coverage (walks hit budget or pagination limit; true earliest funder may lie earlier)"` when `top.truncated` is true (and reports truncated incomplete walks when `!top && truncatedOwners > 0`); `buildProAssessment` appends a truncated-coverage qualifier to `shared-funding-group` fact rows when `g.truncated` is true.
+  - `C7` (`src/lib/scoring/proscore.js`): `riskReduction` headline distinguishes active long locks (`longLockedRaw > 0n` → `"while these locks remain active"`) from pure incinerator-held LP (`longLockedRaw === 0n` → `"incinerator-held (irrecoverable)"`).
+  - `C8` (`src/lib/scoring/proscore.js`): `deepContribution` truncated note checks `weight === null` and states `"this fact-only signal carries no numeric/level weight and applies only within the walked history coverage"`.
+  - `C9` (`src/lib/ops/watch.js`): `runWatch` reports `"WATCH — baseline established for N mint(s) (first observation recorded; no prior run to diff against)"` on all-baseline first runs rather than `"WATCH — no changes detected"`.
+  - `C10` (`src/cli.js`): when `output.confidence?.reasons` carries the frozen `report.js` floor note (`Holder count is a floor (>=20), not an exact count.`), `gate --human` appends `· holder_count is a floor (>=20)` to the stderr headline without changing stdout JSON keys or `report.js`.
+  - `C11` (`src/lib/checks/metadata.js`): `fetchMetadataFacts` computes `metadataMutable` across both `metaplex` and `token2022` via logical OR and names the mutable source in `headline` when only one of Metaplex / Token-2022 is mutable.
+- **Approved Test Pin Updates (Ruling 3 & Prompt 9d):**
+  1. `test/step6-sellsim.test.js:107` (Ruling 3):
+     - Before: `assert.equal(result.verdict_text, "sell simulation succeeded");`
+     - After: `assert.equal(result.verdict_text, result.wording);`
+  2. `test/step6-sellsim.test.js:229` (Ruling 3):
+     - Before: `assert.equal(result.verdict_text, "unknown");`
+     - After: `assert.equal(result.verdict_text, result.wording);`
+  3. `test/audit-e2-cli-strict.test.js:57` & `:61` (`GOLDENS.sellsim_basic` and `GOLDENS.sellsim_opts`, `verdict_text` field only — Ruling 3):
+     - `sellsim_basic` Before: `"sell simulation succeeded"` → After: `"A sell of 1000000 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool) to SOL simulated successfully at slot 999. This proves only that this sell, of this size, by this account, at this moment, passed. A larger sell, a sell by a different account, or a later sell can still fail — size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass this probe and still block a real exit."`
+     - `sellsim_opts` Before: `"unknown"` → After: `"The sell probe of 1000 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool) to SOL at slot 999 was inconclusive (dust-size probe): the simulation reported no error, but the holder's token balance changed by 1000000 base units instead of the expected 1000, so success is not claimed. No conclusion about this token's sellability is drawn from an inconclusive probe."`
+  4. `test/step6-repair-l5d2.test.js:132` (Prompt 9d Pin a):
+     - Before: `assert.equal(result.verdict_text, "unknown");`
+     - After: `assert.equal(result.verdict_text, result.wording);`
+  5. `test/step6-sellsim.test.js:549` (Prompt 9d Pin b; line 541 `round_trip_loss_pct === rtLive.round_trip_loss_pct` unchanged):
+     - Before: ``assert.ok(result.wording.includes(`round-trip loss of ${rtLive.round_trip_loss_pct}%`), result.wording);``
+     - After: `assert.ok(result.wording.includes("net gain of 0.0013% (quote-derived basis)"), result.wording);`
+- **Pre-fix failure evidence (`node --test test/step10-part-c-wording.test.js` at `4332201`):** 8 failed, 0 passed out of 8 tests (`C1` `"sell simulation succeeded"`, `C2` missing `"quote-derived"`, `C3` `"at slot null"`, `C4` `"measured round-trip loss of -1.5000%"`, `C6+C7+C8` untruncated shared-funding headline, `C9` `"WATCH — no changes detected"`, `C10` missing `holder_count is a floor (>=20)`, `C11` `metadataMutable: false` when Token-2022 was mutable).
+- **Post-fix result & Windows totals:**
+  - `node --test "test/*.test.js"`: **538 tests, 538 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.

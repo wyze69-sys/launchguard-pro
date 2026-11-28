@@ -971,12 +971,17 @@ export async function runWatch(mints, options = {}) {
     deliveries = await deliverAlerts(alerts, options);
   }
 
+  const baselineCount = results.filter((r) => r.status === "baseline").length;
   const allErrored = errorCount === mints.length;
   const exitCode = allErrored ? WATCH_EXIT.runError : alerts.length ? WATCH_EXIT.alerts : WATCH_EXIT.noChanges;
   const headline = alerts.length
     ? `WATCH — ${alerts.length} alert${alerts.length === 1 ? "" : "s"}: ${alerts[0].headline}${alerts.length > 1 ? ` (+${alerts.length - 1} more)` : ""}`
     : errorCount
       ? `WATCH — no alerts; ${errorCount} mint${errorCount === 1 ? "" : "s"} could not be rescanned (error recorded, no diff taken)`
-      : "WATCH — no changes detected";
+      : baselineCount === mints.length && mints.length > 0
+        ? `WATCH — baseline established for ${baselineCount} mint${baselineCount === 1 ? "" : "s"} (first observation recorded; no prior run to diff against)`
+        : baselineCount > 0
+          ? `WATCH — no changes detected on previously watched mints (${baselineCount} new mint${baselineCount === 1 ? "" : "s"} recorded baseline)`
+          : "WATCH — no changes detected";
   return { exitCode, alerts, results, callsUsed: callsUsed(), deliveries, state, headline };
 }

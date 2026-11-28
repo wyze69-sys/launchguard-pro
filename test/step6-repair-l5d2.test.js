@@ -129,7 +129,7 @@ test("l5d2(b): payer AccountNotFound (owner has no on-chain account) -> unknown,
     decimals: 6,
   });
   assert.equal(result.verdict, "unknown");
-  assert.equal(result.verdict_text, "unknown");
+  assert.equal(result.verdict_text, result.wording);
   assert.equal(result.cause_class, "inconclusive");
   assert.equal(result.sell_block, null);
   assert.ok(result.reason.includes("AccountNotFound"), result.reason);
