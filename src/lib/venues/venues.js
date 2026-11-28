@@ -19,9 +19,9 @@
 // §A.3: every evidence-bearing call's context slot is recorded; the
 // scan result carries the [minSlot, maxSlot] span.
 
-import { VENUES, decodePool, poolMentionsMint, deriveBondingCurveAddress, decodePumpBondingCurve } from './layouts.js';
-import { pubkeyAt } from './pda.js';
-import { createFetchTransport } from './batchfetch.js';
+import { VENUES, decodePool, poolMentionsMint, deriveBondingCurveAddress, decodePumpBondingCurve } from '../chain/layouts.js';
+import { pubkeyAt } from '../chain/pda.js';
+import { createFetchTransport } from '../chain/batchfetch.js';
 import { computeDepth, zeroDepthFlag, fetchSolPriceUsd, WSOL_MINT, USDC_MINT, venueKind } from './depth.js';
 
 export { WSOL_MINT, USDC_MINT };

@@ -39,8 +39,8 @@ import {
   GateError,
   buildErrorObject,
   SCHEMA_VERSION,
-} from "./gate.js";
-import { fetchGateFacts } from "./batchfetch.js";
+} from "../scoring/gate.js";
+import { fetchGateFacts } from "../chain/batchfetch.js";
 
 export const DEFAULT_CONCURRENCY = 4;
 export const DEFAULT_CACHE_TTL_MS = 60_000;

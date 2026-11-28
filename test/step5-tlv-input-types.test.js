@@ -19,7 +19,7 @@ import {
   decodeScaledUiAmountConfig,
   extensionNames,
   findTlvRegion,
-} from "../src/lib/tlv.js";
+} from "../src/lib/chain/tlv.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const aaplx = JSON.parse(

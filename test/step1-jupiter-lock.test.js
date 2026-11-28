@@ -12,7 +12,7 @@ import {
   deriveJupiterEscrowAddress,
   decodePool,
   JUPITER_LOCK_PROGRAM_ID,
-} from '../src/lib/layouts.js';
+} from '../src/lib/chain/layouts.js';
 
 const fx = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step1/' + name, import.meta.url), 'utf8'));
 

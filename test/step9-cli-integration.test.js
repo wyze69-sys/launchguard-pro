@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import { makeResponder, createStubTransport, MINT_CLASSIC } from "./step2-stub.js";
-import { captureScan, serializeBundle } from "../src/lib/bundle.js";
+import { captureScan, serializeBundle } from "../src/lib/evidence/bundle.js";
 
 const run = promisify(execFile);
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.js");

@@ -19,14 +19,14 @@ import {
   incineratorWording,
   lpApplicability,
   INCINERATOR_ADDRESS,
-} from '../src/lib/lp.js';
+} from '../src/lib/venues/lp.js';
 import {
   decodeJupiterVestingEscrow,
   deriveJupiterEscrowAddress,
   JUPITER_LOCK_PROGRAM_ID,
   JUPITER_ESCROW_DISCRIMINATOR,
-} from '../src/lib/layouts.js';
-import { base58Decode } from '../src/lib/pda.js';
+} from '../src/lib/chain/layouts.js';
+import { base58Decode } from '../src/lib/chain/pda.js';
 
 const fx5 = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step5/' + name, import.meta.url), 'utf8'));
 const fx1 = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step1/' + name, import.meta.url), 'utf8'));
@@ -481,7 +481,7 @@ import {
   decodeStreamflowContract,
   STREAMFLOW_PROGRAM_ID,
   STREAMFLOW_CONTRACT_ACCOUNT_SIZE,
-} from '../src/lib/lp.js';
+} from '../src/lib/venues/lp.js';
 
 // Stub transport for the solve-and-enhance fixtures: dispatches
 // getProgramAccounts by program id and getMultipleAccounts by whether

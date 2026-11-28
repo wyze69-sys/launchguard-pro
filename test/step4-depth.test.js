@@ -18,7 +18,7 @@ import {
   USDC_MINT,
   USDT_MINT,
   CONCENTRATED_LABEL,
-} from '../src/lib/depth.js';
+} from '../src/lib/venues/depth.js';
 import {
   assessPool,
   fetchPumpCurve,
@@ -26,8 +26,8 @@ import {
   decodePumpSwapIsMayhemMode,
   mayhemHolderAnnotation,
   PUMPSWAP_IS_MAYHEM_MODE_OFFSET,
-} from '../src/lib/venues.js';
-import { decodePumpBondingCurve } from '../src/lib/layouts.js';
+} from '../src/lib/venues/venues.js';
+import { decodePumpBondingCurve } from '../src/lib/chain/layouts.js';
 
 const fx = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step4/' + name, import.meta.url), 'utf8'));
 const fx1 = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step1/' + name, import.meta.url), 'utf8'));

@@ -29,8 +29,8 @@ import {
   buildSharedFundingReport,
   fetchCreatorFacts,
   fetchFirstSlotConcentration,
-} from "../src/lib/deep.js";
-import { deriveBondingCurveAddress, PUMP_CURVE_DISCRIMINATOR, PUMP_PROGRAM_ID } from "../src/lib/layouts.js";
+} from "../src/lib/checks/deep.js";
+import { deriveBondingCurveAddress, PUMP_CURVE_DISCRIMINATOR, PUMP_PROGRAM_ID } from "../src/lib/chain/layouts.js";
 import { base58Encode, base58Decode } from "../src/lib/memo.js";
 
 const SYSTEM = "11111111111111111111111111111111";

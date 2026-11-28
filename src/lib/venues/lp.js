@@ -47,8 +47,8 @@ import {
   decodeJupiterVestingEscrow,
   JUPITER_LOCK_PROGRAM_ID,
   JUPITER_ESCROW_ACCOUNT_SIZE,
-} from './layouts.js';
-import { base58Decode, base58Encode, isOnCurve, pubkeyAt, u64At } from './pda.js';
+} from '../chain/layouts.js';
+import { base58Decode, base58Encode, isOnCurve, pubkeyAt, u64At } from '../chain/pda.js';
 
 // ---------------------------------------------------------------------------
 // Streamflow locker (un-cut in the solve-and-enhance round).

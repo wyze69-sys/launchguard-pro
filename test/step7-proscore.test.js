@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildProAssessment, ProScoreInputError } from "../src/lib/proscore.js";
+import { buildProAssessment, ProScoreInputError } from "../src/lib/scoring/proscore.js";
 import { scoreMint } from "../src/lib/risk.js";
 
 function cleanCore() {

@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildTimeline, renderTimelineHtml, TimelineError, GAP_MULTIPLE } from "../src/lib/timeline.js";
+import { buildTimeline, renderTimelineHtml, TimelineError, GAP_MULTIPLE } from "../src/lib/evidence/timeline.js";
 
 const MINT = "MintTimeline1111111111111111111111111111111";
 const SIG = "5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQU";

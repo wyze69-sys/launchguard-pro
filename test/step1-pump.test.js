@@ -7,8 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { deriveBondingCurveAddress, decodePumpBondingCurve, PUMP_CURVE_ACCOUNT_SIZE } from '../src/lib/layouts.js';
-import { findProgramAddress, isOnCurve, base58Decode } from '../src/lib/pda.js';
+import { deriveBondingCurveAddress, decodePumpBondingCurve, PUMP_CURVE_ACCOUNT_SIZE } from '../src/lib/chain/layouts.js';
+import { findProgramAddress, isOnCurve, base58Decode } from '../src/lib/chain/pda.js';
 
 const fx = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step1/' + name, import.meta.url), 'utf8'));
 

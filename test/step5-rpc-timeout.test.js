@@ -17,8 +17,8 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-import { createFetchTransport, RpcError } from "../src/lib/batchfetch.js";
-import { runGate } from "../src/lib/gate.js";
+import { createFetchTransport, RpcError } from "../src/lib/chain/batchfetch.js";
+import { runGate } from "../src/lib/scoring/gate.js";
 import { makeResponder, createStubTransport, MINT_CLASSIC } from "./step2-stub.js";
 
 const run = promisify(execFile);

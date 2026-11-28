@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreMint } from '../src/lib/risk.js';
-import { classifyLpEvidence, INCINERATOR_ADDRESS } from '../src/lib/lp.js';
-import { buildProAssessment, ProScoreInputError } from '../src/lib/proscore.js';
+import { classifyLpEvidence, INCINERATOR_ADDRESS } from '../src/lib/venues/lp.js';
+import { buildProAssessment, ProScoreInputError } from '../src/lib/scoring/proscore.js';
 
 const WSOL = 'So11111111111111111111111111111111111111112';
 const PLAIN_OWNER = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'; // on-curve wallet address used as a plain holder

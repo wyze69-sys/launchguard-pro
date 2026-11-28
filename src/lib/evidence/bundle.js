@@ -40,15 +40,15 @@
 
 import { createHash } from "node:crypto";
 
-import { fetchGateFacts, fetchDeepFacts } from "./batchfetch.js";
-import { scoreMint } from "./risk.js";
+import { fetchGateFacts, fetchDeepFacts } from "../chain/batchfetch.js";
+import { scoreMint } from "../risk.js";
 import {
   buildReport,
   digestReport,
   verifyReport,
   parseMemoFields,
   compareMemoFieldsToReport,
-} from "./report.js";
+} from "../report.js";
 
 /** Bundle format version. Bump when the bundle shape changes. */
 export const BUNDLE_VERSION = 1;

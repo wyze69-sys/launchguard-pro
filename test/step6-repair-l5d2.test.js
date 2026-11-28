@@ -27,7 +27,7 @@ import assert from "node:assert/strict";
 import {
   resolveLargestHolder,
   runSellSimulation,
-} from "../src/lib/sellsim.js";
+} from "../src/lib/checks/sellsim.js";
 // classifyPayerAccountNotFound / isAccountNotFoundError are imported
 // dynamically inside their pin so that, against the pre-fix module
 // (which lacks them), every pin in this file fails individually
@@ -157,7 +157,7 @@ test("l5d2(b) control: NON-payer AccountNotFound (payer account exists) keeps th
 });
 
 test("l5d2(b) boundary: only the bare transaction-load string is payer-classifiable — an InstructionError-shaped error is not", async () => {
-  const { classifyPayerAccountNotFound, isAccountNotFoundError } = await import("../src/lib/sellsim.js");
+  const { classifyPayerAccountNotFound, isAccountNotFoundError } = await import("../src/lib/checks/sellsim.js");
   assert.equal(typeof classifyPayerAccountNotFound, "function");
   assert.equal(typeof isAccountNotFoundError, "function");
   assert.equal(isAccountNotFoundError("AccountNotFound"), true);

@@ -18,8 +18,8 @@ import {
   captureScan,
   verifyBundle,
   groupForCall,
-} from "../src/lib/bundle.js";
-import { fetchGateFacts } from "../src/lib/batchfetch.js";
+} from "../src/lib/evidence/bundle.js";
+import { fetchGateFacts } from "../src/lib/chain/batchfetch.js";
 import { scoreMint } from "../src/lib/risk.js";
 import { buildReport, digestReport } from "../src/lib/report.js";
 import { buildReportMemo } from "../src/lib/memo.js";

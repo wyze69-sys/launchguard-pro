@@ -30,7 +30,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fetchMintCreationFacts, fetchCreatorFacts } from "../src/lib/deep.js";
+import { fetchMintCreationFacts, fetchCreatorFacts } from "../src/lib/checks/deep.js";
 import { base58Encode } from "../src/lib/memo.js";
 
 const pk = (byte) => base58Encode(Buffer.alloc(32, byte));

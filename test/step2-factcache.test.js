@@ -8,7 +8,7 @@ import {
   restoreFactCache,
   classOfFact,
   FACT_CLASS,
-} from "../src/lib/factcache.js";
+} from "../src/lib/chain/factcache.js";
 
 const MINT = "TestMintClassic1111111111111111111111111111";
 const MINT2 = "TestMint2022Fee2222222222222222222222222222";

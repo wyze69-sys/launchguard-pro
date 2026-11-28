@@ -8,8 +8,8 @@
 // dead/suspended link is a weak fact, never a verdict; a fetch
 // failure is unknown, never a finding.
 
-import { findProgramAddress, base58Encode, base58Decode } from "./pda.js";
-import { decodeMintExtensions } from "./tlv.js";
+import { findProgramAddress, base58Encode, base58Decode } from "../chain/pda.js";
+import { decodeMintExtensions } from "../chain/tlv.js";
 
 export const METAPLEX_METADATA_PROGRAM_ID = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 

@@ -20,8 +20,8 @@ import {
   SOL_MINT,
   TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
-} from "../src/lib/sellsim.js";
-import { runGate, validatePolicy } from "../src/lib/gate.js";
+} from "../src/lib/checks/sellsim.js";
+import { runGate, validatePolicy } from "../src/lib/scoring/gate.js";
 import { createStubTransport, makeResponder, MINT_CLASSIC } from "./step2-stub.js";
 
 const fixture = async (name) =>
@@ -472,7 +472,7 @@ import {
   resolveLargestHolder,
   deriveAta as deriveAtaSE,
   USDC_MINT as USDC_MINT_SE,
-} from "../src/lib/sellsim.js";
+} from "../src/lib/checks/sellsim.js";
 
 const rtLive = await fixture("roundtrip-live-wif.json");
 const rtHunts = await fixture("roundtrip-live-hunts.json");
@@ -1038,7 +1038,7 @@ import {
   deriveSimFee as deriveSimFeeFV1,
   TOKEN_PROGRAM_ID as TOKEN_PROGRAM_ID_FV1,
   USDC_MINT as USDC_MINT_FV1,
-} from "../src/lib/sellsim.js";
+} from "../src/lib/checks/sellsim.js";
 import { base58Decode as base58DecodeFV1 } from "../src/lib/memo.js";
 
 const FV1_RECEIPT = 500296n;
@@ -1284,7 +1284,7 @@ import {
   runRoundTripSimulation as rtR1,
   roundTripSuccessWording as rtSuccessWordingR1,
   roundTripFailureWording as rtFailureWordingR1,
-} from "../src/lib/sellsim.js";
+} from "../src/lib/checks/sellsim.js";
 
 test("F-V1-R1: fallback (quote-output basis) — wording and verdict_text state the loss plainly and never say 'measured'", async () => {
   // Verifier repro shape: owner account omitted from the sell sim, so
@@ -1553,7 +1553,7 @@ import {
   classifyFlowFailure,
   failingInstructionProgramId,
   JUPITER_PROGRAM_ID,
-} from "../src/lib/sellsim.js";
+} from "../src/lib/checks/sellsim.js";
 import { base58Decode, base58Encode } from "../src/lib/memo.js";
 
 const P2_WHIRLPOOL = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";

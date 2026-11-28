@@ -8,7 +8,7 @@ import {
   parseToken2022Metadata,
   fetchMetadataFacts,
   METAPLEX_METADATA_PROGRAM_ID,
-} from "../src/lib/metadata.js";
+} from "../src/lib/checks/metadata.js";
 import { base58Encode, base58Decode } from "../src/lib/memo.js";
 
 const pk = (byte) => base58Encode(Buffer.alloc(32, byte));

@@ -23,8 +23,8 @@ import {
   fetchImmutableFacts,
   assertValidMintAddress,
   InvalidMintAddressError,
-} from "../src/lib/batchfetch.js";
-import { runGate } from "../src/lib/gate.js";
+} from "../src/lib/chain/batchfetch.js";
+import { runGate } from "../src/lib/scoring/gate.js";
 import { makeResponder, createStubTransport, MINT_CLASSIC } from "./step2-stub.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -6,32 +6,32 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { getRpcEndpoint } from "./lib/config.js";
-import { createFetchTransport, fetchDeepFacts } from "./lib/batchfetch.js";
+import { createFetchTransport, fetchDeepFacts } from "./lib/chain/batchfetch.js";
 import { scoreMint } from "./lib/risk.js";
 import { buildReport, digestReport } from "./lib/report.js";
 import {
   buildSharedFundingReport,
   fetchCreatorFacts,
   fetchFirstSlotConcentration,
-} from "./lib/deep.js";
-import { fetchMetadataFacts } from "./lib/metadata.js";
-import { buildProAssessment } from "./lib/proscore.js";
+} from "./lib/checks/deep.js";
+import { fetchMetadataFacts } from "./lib/checks/metadata.js";
+import { buildProAssessment } from "./lib/scoring/proscore.js";
 import {
   captureScan,
   serializeBundle,
   bundleFileDigest,
   verifyBundle,
-} from "./lib/bundle.js";
-import { runBatch } from "./lib/batch.js";
-import { runWatch, sendTestAlert, DEFAULT_STATE_PATH } from "./lib/watch.js";
-import { buildTimeline, renderTimelineHtml, TimelineError } from "./lib/timeline.js";
-import { deriveBondingCurveAddress } from "./lib/layouts.js";
+} from "./lib/evidence/bundle.js";
+import { runBatch } from "./lib/ops/batch.js";
+import { runWatch, sendTestAlert, DEFAULT_STATE_PATH } from "./lib/ops/watch.js";
+import { buildTimeline, renderTimelineHtml, TimelineError } from "./lib/evidence/timeline.js";
+import { deriveBondingCurveAddress } from "./lib/chain/layouts.js";
 import {
   createJupiterClient,
   resolveLargestHolder,
   runSellSimulation,
   toGateInput,
-} from "./lib/sellsim.js";
+} from "./lib/checks/sellsim.js";
 import {
   runGate,
   runDoctor,
@@ -43,7 +43,7 @@ import {
   classifyEndpoint,
   toGateError,
   SCHEMA_VERSION,
-} from "./lib/gate.js";
+} from "./lib/scoring/gate.js";
 
 function parseArgs(argv) {
   const args = { _: [], human: false, full: false };

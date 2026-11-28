@@ -64,8 +64,8 @@
 // is recorded as a confidence hit, never silently resolved. See the
 // `resolveExtensions` section header for the full rule.
 
-import { getRpcEndpoint, RPC_TIMEOUT_MS } from "./config.js";
-import { base58Encode, base58Decode } from "./memo.js";
+import { getRpcEndpoint, RPC_TIMEOUT_MS } from "../config.js";
+import { base58Encode, base58Decode } from "../memo.js";
 import {
   RpcError,
   MintNotFoundError,
@@ -78,7 +78,7 @@ import {
   ORCA_WHIRLPOOL_PROGRAM_ID,
   extractExtensions,
   supplyUiFromRaw,
-} from "./solana.js";
+} from "../solana.js";
 import { FACT_CLASS } from "./factcache.js";
 import { decodeMintExtensions, decodeScaledUiAmountConfig } from "./tlv.js";
 

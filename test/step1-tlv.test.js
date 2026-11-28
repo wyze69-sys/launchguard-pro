@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { decodeMintExtensions, extensionNames, decodeScaledUiAmountConfig } from '../src/lib/tlv.js';
+import { decodeMintExtensions, extensionNames, decodeScaledUiAmountConfig } from '../src/lib/chain/tlv.js';
 
 const fx = (name) => JSON.parse(fs.readFileSync(new URL('./fixtures/step1/' + name, import.meta.url), 'utf8'));
 

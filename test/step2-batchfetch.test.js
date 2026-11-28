@@ -14,8 +14,8 @@ import {
   fetchDeepFacts,
   fetchImmutableFacts,
   MintNotFoundError,
-} from "../src/lib/batchfetch.js";
-import { createFactCache, FACT_CLASS } from "../src/lib/factcache.js";
+} from "../src/lib/chain/batchfetch.js";
+import { createFactCache, FACT_CLASS } from "../src/lib/chain/factcache.js";
 import { scoreMint } from "../src/lib/risk.js";
 import {
   makeResponder,
@@ -131,7 +131,7 @@ test("ZERO supply-method calls anywhere in the batched layer", async () => {
   // Source grep over the layer's own modules (this test file itself
   // names the method, so it is excluded — the grep covers src/lib).
   for (const file of ["batchfetch.js", "factcache.js"]) {
-    const source = readFileSync(join(here, "..", "src", "lib", file), "utf8");
+    const source = readFileSync(join(here, "..", "src", "lib", "chain", file), "utf8");
     assert.ok(!source.includes("getTokenSupply"), `${file} must not reference the deleted supply method`);
   }
 });

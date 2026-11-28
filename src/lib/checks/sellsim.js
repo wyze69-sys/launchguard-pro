@@ -29,8 +29,8 @@
 // / inconclusive), and no string ever states a general sellability
 // guarantee.
 
-import { base58Decode, base58Encode } from "./memo.js";
-import { findProgramAddress } from "./pda.js";
+import { base58Decode, base58Encode } from "../memo.js";
+import { findProgramAddress } from "../chain/pda.js";
 
 export const JUPITER_LITE_BASE = "https://lite-api.jup.ag/swap/v1";
 export const SOL_MINT = "So11111111111111111111111111111111111111112";

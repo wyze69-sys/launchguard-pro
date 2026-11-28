@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { scoreMint } from "../src/lib/risk.js";
-import { RpcError } from "../src/lib/batchfetch.js";
+import { RpcError } from "../src/lib/chain/batchfetch.js";
 import { createStubTransport, makeResponder, MINT_CLASSIC } from "./step2-stub.js";
 import {
   PRESETS,
@@ -18,7 +18,7 @@ import {
   runGate,
   runDoctor,
   EXIT_CODES,
-} from "../src/lib/gate.js";
+} from "../src/lib/scoring/gate.js";
 
 const CLASSIC = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const baseFacts = {
@@ -250,7 +250,7 @@ test("F-A2 regression: loadPolicyFile rejects a bogus preset before any run; \"n
   const { writeFile, mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { loadPolicyFile } = await import("../src/lib/gate.js");
+  const { loadPolicyFile } = await import("../src/lib/scoring/gate.js");
   const dir = await mkdtemp(join(tmpdir(), "lg-policy-"));
   try {
     const bad = join(dir, "bad.json");

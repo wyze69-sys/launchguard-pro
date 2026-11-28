@@ -6,8 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { createStubTransport, makeResponder, MINT_CLASSIC, MINT_2022 } from "./step2-stub.js";
-import { RpcError } from "../src/lib/batchfetch.js";
-import { runBatch } from "../src/lib/batch.js";
+import { RpcError } from "../src/lib/chain/batchfetch.js";
+import { runBatch } from "../src/lib/ops/batch.js";
 
 const NONEXISTENT = "11111111111111111111111111111111"; // valid 32-byte address, no account in the stub
 const INVALID = "abc"; // base58-decodes to fewer than 32 bytes

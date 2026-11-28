@@ -66,12 +66,12 @@ import {
   resolvePolicy,
   classifyEndpoint,
   SCHEMA_VERSION,
-} from "./gate.js";
-import { fetchGateFacts } from "./batchfetch.js";
-import { createFactCache, restoreFactCache, FACT_CLASS } from "./factcache.js";
-import { scoreMint } from "./risk.js";
-import { assessConfidence, digestReport } from "./report.js";
-import { supplyUiFromRaw } from "./solana.js";
+} from "../scoring/gate.js";
+import { fetchGateFacts } from "../chain/batchfetch.js";
+import { createFactCache, restoreFactCache, FACT_CLASS } from "../chain/factcache.js";
+import { scoreMint } from "../risk.js";
+import { assessConfidence, digestReport } from "../report.js";
+import { supplyUiFromRaw } from "../solana.js";
 import { createCountingTransport, scanMintWithBackoff } from "./batch.js";
 
 export const WATCH_EXIT = Object.freeze({ noChanges: 0, runError: 1, badInput: 2, alerts: 3 });

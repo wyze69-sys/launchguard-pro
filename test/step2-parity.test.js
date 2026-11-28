@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fetchGateFacts } from "../src/lib/batchfetch.js";
+import { fetchGateFacts } from "../src/lib/chain/batchfetch.js";
 import { fetchMintFacts } from "../src/lib/solana.js";
 import { scoreMint } from "../src/lib/risk.js";
 import { assessConfidence } from "../src/lib/report.js";

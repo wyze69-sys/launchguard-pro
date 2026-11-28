@@ -13,12 +13,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-import { fetchGateFacts, fetchImmutableFacts } from "../src/lib/batchfetch.js";
-import { createFactCache } from "../src/lib/factcache.js";
+import { fetchGateFacts, fetchImmutableFacts } from "../src/lib/chain/batchfetch.js";
+import { createFactCache } from "../src/lib/chain/factcache.js";
 import { scoreMint } from "../src/lib/risk.js";
 import { assessConfidence } from "../src/lib/report.js";
 import { base58Encode } from "../src/lib/memo.js";
-import { decodeMintExtensions, extensionNames } from "../src/lib/tlv.js";
+import { decodeMintExtensions, extensionNames } from "../src/lib/chain/tlv.js";
 import { createStubTransport } from "./step2-stub.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -21,11 +21,11 @@
 //     live in coverage/evidence fields (owner presentation directive).
 
 import { createHash } from "node:crypto";
-import { base58Decode } from "./memo.js";
-import { PUMP_PROGRAM_ID, VENUES, deriveBondingCurveAddress, decodePumpBondingCurve } from "./layouts.js";
-import { fetchGateFacts } from "./batchfetch.js";
-import { scoreMint } from "./risk.js";
-import { assessPool } from "./venues.js";
+import { base58Decode } from "../memo.js";
+import { PUMP_PROGRAM_ID, VENUES, deriveBondingCurveAddress, decodePumpBondingCurve } from "../chain/layouts.js";
+import { fetchGateFacts } from "../chain/batchfetch.js";
+import { scoreMint } from "../risk.js";
+import { assessPool } from "../venues/venues.js";
 
 export const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
 export const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";

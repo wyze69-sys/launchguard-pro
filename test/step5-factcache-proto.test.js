@@ -11,7 +11,7 @@ import {
   createFactCache,
   restoreFactCache,
   FACT_CLASS,
-} from "../src/lib/factcache.js";
+} from "../src/lib/chain/factcache.js";
 
 const NORMAL = "NormalMint1111111111111111111111111111111";
 

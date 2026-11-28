@@ -19,8 +19,8 @@
 // that matches no stored pair is listed as unmatched rather than
 // being given an invented timestamp.
 
-import { computeCandidates } from "./watch.js";
-import { explorerUrlForSignature } from "./memo.js";
+import { computeCandidates } from "../ops/watch.js";
+import { explorerUrlForSignature } from "../memo.js";
 
 export const TIMELINE_KIND = "launchguard-timeline";
 export const TIMELINE_VERSION = 1;

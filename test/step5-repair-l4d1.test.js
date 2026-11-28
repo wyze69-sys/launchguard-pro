@@ -21,13 +21,13 @@ import {
   classifyLpEvidence,
   STREAMFLOW_PROGRAM_ID,
   STREAMFLOW_CONTRACT_ACCOUNT_SIZE,
-} from '../src/lib/lp.js';
+} from '../src/lib/venues/lp.js';
 import {
   deriveJupiterEscrowAddress,
   JUPITER_LOCK_PROGRAM_ID,
   JUPITER_ESCROW_DISCRIMINATOR,
-} from '../src/lib/layouts.js';
-import { base58Decode } from '../src/lib/pda.js';
+} from '../src/lib/chain/layouts.js';
+import { base58Decode } from '../src/lib/chain/pda.js';
 
 const WALLET = 'Dv4dmtFuUeJSuVVZmbQo9Jr2hgDCAKg21JqF1n3uJ2ji';
 const WALLET2 = '8EoJZuhoFBwGii6fFXtCTpS7eTKErnQLyTk94WfngKXG';

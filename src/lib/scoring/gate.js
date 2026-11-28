@@ -9,10 +9,10 @@
 // Contract: docs/JSON_CONTRACT_V1.md (schema_version "1").
 
 import { readFile } from "node:fs/promises";
-import { scoreMint } from "./risk.js";
-import { assessConfidence } from "./report.js";
-import { fetchGateFacts, RpcError, MintNotFoundError, InvalidMintAddressError } from "./batchfetch.js";
-import { getRpcEndpoint, PUBLIC_RPC_ENDPOINTS } from "./config.js";
+import { scoreMint } from "../risk.js";
+import { assessConfidence } from "../report.js";
+import { fetchGateFacts, RpcError, MintNotFoundError, InvalidMintAddressError } from "../chain/batchfetch.js";
+import { getRpcEndpoint, PUBLIC_RPC_ENDPOINTS } from "../config.js";
 
 export const SCHEMA_VERSION = "1";
 export const GATE_BUDGET_MS = 2000; // §10.1 hard budget for the gate tier

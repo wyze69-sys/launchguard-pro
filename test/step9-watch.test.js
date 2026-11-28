@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createStubTransport, makeResponder, MINT_CLASSIC, MINT_2022 } from "./step2-stub.js";
-import { fetchGateFacts } from "../src/lib/batchfetch.js";
-import { createFactCache } from "../src/lib/factcache.js";
+import { fetchGateFacts } from "../src/lib/chain/batchfetch.js";
+import { createFactCache } from "../src/lib/chain/factcache.js";
 import { scoreMint } from "../src/lib/risk.js";
 import {
   runWatch,
@@ -22,7 +22,7 @@ import {
   deliverAlerts,
   emptyState,
   WATCH_EXIT,
-} from "../src/lib/watch.js";
+} from "../src/lib/ops/watch.js";
 
 const POOL = "Pool111111111111111111111111111111111111111";
 const statusB64 = (s) => Buffer.from([s, 0, 0, 0, 0, 0, 0, 0]).toString("base64");

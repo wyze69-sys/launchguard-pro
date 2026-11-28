@@ -11,8 +11,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { createFetchTransport, RpcError } from "../src/lib/batchfetch.js";
-import { runDoctor } from "../src/lib/gate.js";
+import { createFetchTransport, RpcError } from "../src/lib/chain/batchfetch.js";
+import { runDoctor } from "../src/lib/scoring/gate.js";
 
 const GUARD_MESSAGE =
   "Too many accounts requested (Large number of pubkeys), Please use getProgramAccountsV2 with pagination to handle large datasets.";
