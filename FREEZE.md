@@ -93,3 +93,29 @@ after the build: free `risk.js` still hashes to
   - Cohort suites (`node cohort-tools/test.mjs`, `node cohort-tools/test-label.mjs`): all assertions passed.
   - Other four frozen files unchanged (`config.js` `330803ed...`, `memo.js` `28e87da7...`, `risk.js` `c0bcc52e...`, `solana.js` `31c49778...`).
   - Cohort hashes unchanged: `cohort/scores.jsonl` = `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`, `cohort/state.json` = `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`.
+
+## Re-freeze amendment — v2 core (2026-11-28)
+
+- **Authorization:** owner (Wyze) approved the enhancement round and locked the prospective study design v2 on 2026-11-28; the build (Prompts 11, 12, 13) was independently verified by the manager (records: `validation/prompt11-verification-2026-11-28.md`, `prompt12-verification-2026-11-28.md`, `prompt13-verification-2026-11-28.md` in the manager's workspace).
+- **What changed since the A-10 freeze:**
+  - `src/lib/risk.js` — float-concentration scoring (Prompt 12: float = supply − verified curve balances, one max component of whale/top-10/creator tiers, compound +20 and spread floor removed, pool exclusion gated on verified + two-sided depth ≥ $10,000 + LP locked beyond 7 days, exit-depth +10 on a verified weak $1,000 exit, `determinate`/`indeterminateReasons` added, legacy fallback for old-format facts).
+  - `src/lib/solana.js` — custody facts layer (Prompt 11: holder classification, curve authentication and reconciliation, creator holdings, exit probe, withdrawal control, shadow signatures; Prompt 12: `supplyRaw`; Prompt 13: custody ported to the batched fetch layer in `batchfetch.js` and `watch`, outside the frozen five).
+- **Old → new hashes:**
+  - `src/lib/risk.js`: `c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647` → `0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648`
+  - `src/lib/solana.js`: `31c497787441ab5f2ad5db87fb01ecf9c3b0116a8b9e1cd602ae3862df2e9900` → `60f8ce9774e9ef771960ac65e6492abe1b4c12a4a796afc10414054205b33b7e`
+- **New full hash list (the frozen five at this re-freeze):**
+  - `src/lib/config.js`: `330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1` (unchanged)
+  - `src/lib/memo.js`: `28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880` (unchanged)
+  - `src/lib/report.js`: `0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262` (unchanged, as re-frozen at A-10)
+  - `src/lib/risk.js`: `0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648`
+  - `src/lib/solana.js`: `60f8ce9774e9ef771960ac65e6492abe1b4c12a4a796afc10414054205b33b7e`
+- **Facts-layer reference hashes (not part of the frozen five; recorded so the study's facts pipeline is pinned by reference):**
+  - `src/lib/chain/custody.js`: `6f86374d766e8f31a12a5f0cbbc1d6a149c8677d06c431b859b4bc20da4fc2ba`
+  - `src/lib/chain/batchfetch.js`: `53c47e310aa111ef2a1c1016e1a78999efd9650da8c6344485a699c7999aac39`
+- **Status:** the v2 core is FROZEN as of this amendment. Any later change to these files is a new freeze with a new hash, and (per the locked study design) starts a new study if it lands after registration.
+- **Verification evidence:**
+  - Full Windows suite (`node --test "test/*.test.js"`): **564 tests, 564 pass, 0 fail, 0 skipped**.
+  - Cohort unit suite (`node cohort-tools/test.mjs`): `cohort-tools tests: all assertions passed`.
+  - Cohort label suite (`node cohort-tools/test-label.mjs`): `label-tools tests: all assertions passed` (hash gate verified `0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648`).
+  - Cohort runner hash gate (`node cohort-tools/run-cohort.mjs verify-gate`): `[cohort] frozen risk.js verified: 0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648` (no `FROZEN CORE HASH MISMATCH`).
+  - Cohort data files untouched: `cohort/scores.jsonl` = `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`, `cohort/state.json` = `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`.

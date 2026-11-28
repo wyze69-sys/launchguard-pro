@@ -5,7 +5,7 @@ export const WINDOW_MIN_MINUTES = 45;
 export const WINDOW_MAX_MINUTES = 75;
 export const TARGET_AGE_MINUTES = 60;
 export const FROZEN_RISK_SHA256 =
-  "c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647";
+  "0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648";
 
 export function ageMinutes(createdTimestampMs, nowMs) {
   return (nowMs - createdTimestampMs) / 60000;
