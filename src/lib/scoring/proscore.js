@@ -145,7 +145,7 @@ function validateLpEvidence(lp) {
   }
   if (lp.buckets !== undefined && lp.buckets !== null) {
     if (typeof lp.buckets !== 'object' || Array.isArray(lp.buckets)) fail('lpEvidence.buckets must be an object or null (the lp.js buckets shape)');
-    for (const bucketName of ['incineratorHeld', 'locked']) {
+    for (const bucketName of ['incineratorHeld', 'locked', 'unclassified']) {
       const b = lp.buckets[bucketName];
       if (b === undefined || b === null) continue;
       if (typeof b !== 'object' || Array.isArray(b)) fail(`lpEvidence.buckets.${bucketName} must be an object or null (the lp.js bucket shape)`);
@@ -610,8 +610,19 @@ export function buildProAssessment(input) {
     headline =
       `Pro LP-control check strengthens this result: ${riskReduction.evidence.combinedPercent}% of LP supply is incinerator-held or locked beyond 6 months, so no single party can pull the majority of this pool\u2019s liquidity.`;
   } else if (lp !== null && lp.applicable) {
-    headline =
-      'Pro LP-control check adds full LP coverage on top of the core score: no LP-control warning signals found in the evidence evaluated.';
+    const unclassPctStr = lp.buckets?.unclassified?.percent ?? null;
+    const unclassNum = unclassPctStr === null ? null : Number(unclassPctStr);
+    if (unclassNum !== null && Number.isFinite(unclassNum) && unclassNum === 0) {
+      headline =
+        'Pro LP-control check adds full LP coverage on top of the core score: no LP-control warning signals found in the evidence evaluated.';
+    } else if (unclassNum !== null && Number.isFinite(unclassNum) && unclassNum > 0) {
+      const classifiedPct = Math.max(0, 100 - unclassNum).toFixed(2);
+      headline =
+        `Pro LP-control check evaluated ${classifiedPct}% classified LP supply (${unclassPctStr}% unclassified): no LP-control warning signals found in the classified portion; the unclassified share is unverified.`;
+    } else {
+      headline =
+        'Pro LP-control check found no LP-control warning signals in the evidence evaluated (unclassified LP share not reported).';
+    }
   } else {
     headline =
       'Pro assessment adds the itemised Class-2 signal coverage on top of the core score; each signal\u2019s availability is listed entry by entry below.';

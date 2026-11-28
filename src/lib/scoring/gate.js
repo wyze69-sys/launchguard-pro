@@ -96,7 +96,7 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
   if (unknownTopKeys.length) {
     if (lenient) {
       for (const k of unknownTopKeys) {
-        onWarn(`WARNING: ${source}: unknown top-level key "${k}" (ignored)`);
+        onWarn(`WARNING: ${source}: unknown top-level key "${k}" — that rule will not apply; the rest of the policy/preset governs`);
       }
     } else if (unknownTopKeys.length === 1) {
       throw new TypeError(`${source}: unknown top-level key "${unknownTopKeys[0]}"`);
@@ -130,7 +130,7 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
     for (const [k, v] of Object.entries(raw.gates)) {
       if (!GATE_KEYS.includes(k)) {
         if (lenient) {
-          onWarn(`WARNING: ${source}: unknown gate key "${k}" (ignored)`);
+          onWarn(`WARNING: ${source}: unknown gate key "${k}" — that gate rule will not apply; the rest of the policy/preset governs`);
           continue;
         }
         throw new TypeError(`${source}: unknown gate key "${k}"`);
@@ -147,7 +147,7 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
     if (unknownSignalKeys.length) {
       if (lenient) {
         for (const k of unknownSignalKeys) {
-          onWarn(`WARNING: ${source}: unknown signals key "${k}" (ignored)`);
+          onWarn(`WARNING: ${source}: unknown signals key "${k}" — that signal setting will not apply; the rest of the policy/preset governs`);
         }
       } else if (unknownSignalKeys.length === 1) {
         throw new TypeError(`${source}: unknown signals key "${unknownSignalKeys[0]}"`);
@@ -630,9 +630,13 @@ export async function runDoctor(options = {}) {
         calls_per_run: 14,
         rounds: 1,
         runs_on_this_endpoint: true,
-        note: pub
-          ? "Permitted on public RPC (§10.4); expect rate limits under load."
-          : "One batched round; fits free keyed tiers comfortably.",
+        note: !checks.reachable
+          ? "Endpoint was not reachable in the probe; gate-tier checks could not be verified."
+          : !checks.get_program_accounts_permitted
+            ? `getSlot answered in the probe, so core checks ran, while getProgramAccounts was not permitted — liquidity venue discovery is unknown on this endpoint.${pub ? " Expect rate limits under load on public RPC (§10.4)." : ""}`
+            : pub
+              ? "getSlot and getProgramAccounts succeeded in the probe (public RPC §10.4; expect rate limits under load)."
+              : "getSlot and getProgramAccounts succeeded in the probe.",
       },
       deep_scan: {
         calls_per_run: 15,
@@ -655,8 +659,11 @@ export async function runDoctor(options = {}) {
       },
     },
   };
+  const gateSummary = checks.get_program_accounts_permitted
+    ? "getSlot + GPA OK"
+    : "getSlot OK · liquidity unknown (GPA not permitted)";
   const headline = checks.reachable
-    ? `DOCTOR — endpoint ${epInfo.host ?? "(injected)"} (${epInfo.kind}) reachable · slot ${slot ?? "unknown"} · getProgramAccounts ${checks.get_program_accounts_permitted ? "permitted" : "NOT permitted"} · gate tier OK${pub ? " · batch/--full REFUSED on public RPC" : ""}`
+    ? `DOCTOR — endpoint ${epInfo.host ?? "(injected)"} (${epInfo.kind}) reachable · slot ${slot ?? "unknown"} · getProgramAccounts ${checks.get_program_accounts_permitted ? "permitted" : "NOT permitted"} · ${gateSummary}${pub ? " · batch/--full REFUSED on public RPC" : ""}`
     : `DOCTOR — endpoint ${epInfo.host ?? "(injected)"} (${epInfo.kind}) NOT reachable: ${checks.rate_limit.detail}`;
   return { output, exitCode: checks.reachable ? 0 : 2, headline };
 }

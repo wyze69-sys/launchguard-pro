@@ -819,13 +819,21 @@ export function classifyLpEvidence(input) {
       text: 'Withdrawal control: the majority of outstanding LP supply is incinerator-held (irrecoverable) or locked beyond 6 months, so no single party can withdraw the majority of this pool\'s liquidity. This finding is reported separately from pool-held supply and depth (§A.1).',
     };
   } else {
+    const plainPct = buckets.plainWallets.percent ?? 'unknown';
+    const unclassPct = buckets.unclassified.percent ?? 'unknown';
+    const lockedPct = buckets.locked.percent ?? '0.00';
+    const burnedPct = buckets.incineratorHeld.percent ?? '0.00';
+    const unclassNum = Number(unclassPct);
+    const hasUnclassified = Number.isFinite(unclassNum) && unclassNum > 0;
     withdrawalControl = {
       finding: 'lp-withdrawal-control',
       separateFindingLine: true,
       mergedWithPoolHeldSupplyOrDepth: false,
       assessment: 'distributed-or-unclassified',
       controller: null,
-      text: 'Withdrawal control: no single plain wallet holds a majority of outstanding LP supply, and the majority is not incinerator-held or long-locked; withdrawal control is distributed across the holders and unclassified accounts listed above. This finding is reported separately from pool-held supply and depth (§A.1).',
+      text: hasUnclassified
+        ? `Withdrawal control: no single known wallet holds a majority of outstanding LP supply (${plainPct}% held across known plain wallets, ${burnedPct}% incinerator-held, ${lockedPct}% locked); the remaining ${unclassPct}% is unclassified (unknown withdrawal control — not verified as distributed). This finding is reported separately from pool-held supply and depth (§A.1).`
+        : `Withdrawal control: 0.00% unclassified; no single plain wallet holds a majority of outstanding LP supply (${plainPct}% distributed across known plain wallets, ${burnedPct}% incinerator-held, ${lockedPct}% locked). This finding is reported separately from pool-held supply and depth (§A.1).`,
     };
   }
   facts.push({ key: 'lp-withdrawal-control', class: 3, text: withdrawalControl.text });

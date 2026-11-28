@@ -219,10 +219,22 @@ function parseArgs(argv) {
 }
 
 function formatLenientCliWarning(issue) {
-  if (issue.kind === "missing-value" && issue.flag === "--policy") {
-    return 'WARNING: flag "--policy" requires a value — no policy file will be used; the balanced preset applies';
+  if (issue.kind === "missing-value") {
+    if (issue.flag === "--policy") {
+      return 'WARNING: flag "--policy" requires a value — no policy file will be used; the balanced preset applies';
+    }
+    return `WARNING: flag "${issue.flag}" requires a value — the default setting for "${issue.flag}" will apply`;
   }
-  return `WARNING: ${issue.message} (ignored)`;
+  if (issue.kind === "extra-positional") {
+    return `WARNING: ${issue.message} — "${issue.token}" will not be scanned or used`;
+  }
+  if (issue.kind === "disallowed-flag") {
+    return `WARNING: ${issue.message} — "${issue.flag}" will not take effect for this command`;
+  }
+  if (issue.kind === "unknown-flag") {
+    return `WARNING: ${issue.message} — "${issue.flag}" will not take effect`;
+  }
+  return `WARNING: ${issue.message} — this argument will not take effect`;
 }
 
 function emit(output, { human = false, headline = null } = {}) {

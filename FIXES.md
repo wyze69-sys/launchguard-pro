@@ -323,3 +323,21 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - `node --test test/step10-part-a-cli-parser.test.js`: 4 passed, 0 failed.
   - `node --test "test/*.test.js"`: **526 tests, 526 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Step 10 Part B — LP, Policy/CLI Warning, and Doctor Wording (`B1`–`B4`)
+
+- **Changed:**
+  - `B1` (`src/lib/scoring/proscore.js`): `buildProAssessment` now checks `lp.buckets?.unclassified?.percent` before generating the LP-control headline: only claims `"full LP coverage"` when `unclassified === 0`; when unclassified supply is present (`unclassNum > 0`), states the exact classified vs unclassified percentages and notes that the unclassified share is unverified (also validates optional `lpEvidence.buckets.unclassified.percent` type in `validateLpEvidence`).
+  - `B2` (`src/lib/venues/lp.js`): `withdrawalControl.text` no longer describes unclassified LP supply as `"distributed across the holders and unclassified accounts"`; when `unclassified > 0`, states the plain-wallet, incinerator, and locked percentages alongside the unclassified percentage labelled as unknown withdrawal control (not verified as distributed).
+  - `B3` (`src/lib/scoring/gate.js`, `src/cli.js`): `validatePolicy` lenient warnings (`unknown top-level key`, `unknown gate key`, `unknown signals key`) and `formatLenientCliWarning` (`missing-value`, `extra-positional`, `disallowed-flag`, `unknown-flag`) replace bare `"(ignored)"` suffixes with concrete operational consequences (what will not take effect and what default/preset applies).
+  - `B4` (`src/lib/scoring/gate.js`): `runDoctor` replaces the hard-coded `"gate tier OK"` / `"One batched round; fits free keyed tiers comfortably."` strings with probe-derived state covering unreachable endpoints, reachable-without-GPA (`liquidity unknown`), and reachable-with-GPA (`getSlot and getProgramAccounts succeeded in the probe`).
+- **Approved Test Pin Update (Ruling 2):**
+  - `test/audit-e2-cli-strict.test.js` line 109 (`GOLDENS.doctor.stdout`, `tiers.gate.note` only — unreachable local stub probe):
+    - Before: `"One batched round; fits free keyed tiers comfortably."`
+    - After: `"Endpoint was not reachable in the probe; gate-tier checks could not be verified."`
+- **Pre-fix failure evidence (`node --test test/step10-part-b-wording.test.js` at `eeb52e9`):** 4 failed, 0 passed out of 4 tests (`B1` failed with `"full LP coverage"` despite `51.71%` unclassified; `B2` failed with `"distributed across the holders and unclassified accounts"`; `B3` failed with bare `"(ignored)"` warnings; `B4` failed with `"gate tier OK"` when `getProgramAccounts` was disabled).
+- **Post-fix result & Windows totals:**
+  - `node --test "test/*.test.js"`: **530 tests, 530 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
