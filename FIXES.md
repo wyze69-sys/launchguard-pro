@@ -605,3 +605,32 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - **Error Taxonomy (Ruling 2):** `MintNotFoundError` (`kind === "mint-not-found"`) -> `"mint-not-found"`; `RpcError` (`kind === "timeout"`) -> `"rpc-timeout"`; thrown errors carrying `kind === "insufficient-evidence"` -> `"insufficient-evidence"`; remaining `RpcError` kinds (`rate-limited`, `unreachable`, `rpc`, `aborted`) and generic throws -> `"rpc-error"`. Non-throwing degraded scans return `facts` and score through `scoreMint` as `verdict_class.class === "indeterminate"` with `indeterminateReasons`.
   - **DexScreener Mint-Level Aggregate (Ruling 4):** `parseDexScreenerAggregate(raw)` filters finite `priceUsd > 0`, deduplicates repeated `pairAddress` entries by keeping higher finite `liquidity.usd` (first seen if equal/absent), sums finite `liquidity.usd` across deduplicated pools (returning `null` when none report finite liquidity), and picks `priceUsd` from the highest-liquidity pool breaking ties by `pairAddress` ascending.
   - **Enrollment, Primary, Horizons & Reconciliation:** quota `25` per calendar UTC day in `(created_timestamp asc, mint asc)` order (`enrollment.jsonl` append-only; overflow marked `observed-not-enrolled` in `state.json`); primary scan runs at 45–75 min (`>75m` records `scan-failed` / `"missed-deadline"`, action `0`, shadow unavailable, RugCheck + DexScreener baseline still captured); `horizons` re-scores from fresh facts at `+12h` (deadline `+14h`) and `+24h` (deadline `+26h`) into `horizons.jsonl` (without RugCheck, baseline, or shadow); `close-window <YYYY-MM-DD>` replays day launches, appends missed canonical top-25 mints as `enrolled-missed` + primary `"missed-enrollment"` (with close-time baseline marked `close_time_baseline: true`), preserves all existing enrollees, and writes `reconciliation-<date>.json`.
+
+---
+
+### Prompt 16 — Study v2 Labelling, Analysis, and Controls (`6f9da44` + Rulings 16b)
+
+- **Created / Edited Deliverable SHA-256 Hashes:**
+  - `cohort-tools/lib-v2.mjs`: `47ae2c61a8f8f38d9dc1b51c650ed297e5c8ceac74f03c654c017b3bf7d5a0d0` (added §1 label math `priceCollapse`, `liquidityCollapse`, `vanishedStatus`, `compositeWentBad`; Ruling 2 `deriveVenueCheckFromFacts`; §13 `analyzeStudy`)
+  - `cohort-tools/label-v2.mjs`: `6828b36e2f4dc0c1c5c97857bc901521c29a851b6736f0528f4e273bf3a5c0fe`
+  - `cohort-tools/analyze-v2.mjs`: `eb463d2b548283de20359c88712d671224828d389218060518adda8ff9e61b51`
+  - `cohort-tools/controls-v2.mjs`: `c9f0be0f3551ad6c5a75cabc4e4376688425957cc759b77b2acd910ad290157f`
+  - `cohort-tools/test-v2-label.mjs`: `18e101517a996bf180933745784b68696b7bb8a1257b95b6500680ae9ac4515d`
+  - `cohort-tools/test-v2-analyze.mjs`: `64c5f849c72da3fe9957090548c22a7e31f5d3f0ff083bef785bdd098211961b`
+  - `cohort-tools/fixtures/expected.json`: `8c27af51ea2bd316b56a44cb7d106c4a05f06715e5699cdae7cfa522b4310b02`
+  - `cohort-tools/fixtures/4wopERxtKHjzaANSywo9BVVycGJ7q7uXJ38Q6EoCpump.json`: `1d5e8158cc04e1d23b11140d2506d1373c0d4dc29018268a27311a7b69acee76`
+  - `cohort-tools/fixtures/EHPugw1ghE46BeySAa7cHvoZHwYometbp1aK1Q7jpump.json`: `ed47708e3d59154373c8988694ef4f67f4229edb7c48d499edb3f62ab2230586`
+  - `cohort-tools/fixtures/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263.json`: `3e803d591a6b5853d1558a02de579d5fc95473b8ad9c00d7461676ce16e2c728`
+- **V1 Cohort Data Verified Untouched:**
+  - `cohort/scores.jsonl`: `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`
+  - `cohort/state.json`: `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`
+- **Rulings Operationalized (Prompt 16b Rulings 1–4):**
+  - **Label Anchor (Ruling 1):** `label-v2.mjs` anchors at `Date.parse(primary.scheduled_at) + 168 h` (`created_timestamp + 169 h`), scheduling attempts at `+0/+1/+3/+6/+12 h` (`+168/+169/+171/+174/+180 h` from `scheduled_at`) with earliest valid winning and hard stop at `target + 12 h`.
+  - **Venue Check Derivation (`deriveVenueCheckFromFacts` — Ruling 2):** combines `facts.liquidity` AND `facts.holderClasses` because `fetchLiquidity` GPA covers only 5 of 8 venues (`raydiumAmmV4`, `meteoraDlmm`, `meteoraDammV2`, `meteoraDammV1`, `orcaWhirlpool`, omitting `pumpswap`, `raydium-cpmm`, `raydium-clmm`, `meteora-dbc`, and the bonding curve), whereas `holderClasses` classifies verified vaults across all 8. Any positive signal (`liquidity.status === "detected"` or verified `pool-vault`/`bonding-curve`) yields `livePoolFound: true`; `livePoolFound: false` requires `liquidity.status === "not-detected"` AND zero verified custody pools; otherwise `livePoolFound: null`.
+  - **§13 Decision Rule Order & Paired Populations (Rulings 3–4):** evaluates Controls -> Sample -> Coverage (≥80%) -> Comparator Sample (≥60 paired resolved with `rugcheck.action !== null`, ≥15 paired bad) -> Resolved Bars (`hit >= 0.50`, `fdp <= 0.40`, `costMargin >= 5`, `paired: productHit >= rcHit && productFdp < rcFdp`) -> Worst-case pass-robustness check over unresolved outcomes (applied simultaneously to product and baselines/RugCheck).
+- **Pre-registration Controls (`node cohort-tools/controls-v2.mjs record && check`, run against `risk.js` `0ee0215c...`):**
+  - `controls-v2.mjs record`: wrote `cohort-tools/fixtures/expected.json` (`expected_json_sha256`: `8c27af51ea2bd316b56a44cb7d106c4a05f06715e5699cdae7cfa522b4310b02`).
+  - `controls-v2.mjs check`: **`overall: "pass"`**; all 5 A.6 synthetic label cases (`migration`, `disappearance`, `absent-baseline`, `source-outage`, `vanished`) passed; fixture replay outputs:
+    - `4wopERxtKHjzaANSywo9BVVycGJ7q7uXJ38Q6EoCpump` (Pokecity): `score: 25`, `band: "LOWER OBSERVED RISK"`, `gate: null`, `determinate: false`, `indeterminateReasons: ["exit-depth"]`, flags `["concentration", "no-liquidity-detected"]`.
+    - `EHPugw1ghE46BeySAa7cHvoZHwYometbp1aK1Q7jpump` (MONEYBIZ): `score: 25`, `band: "LOWER OBSERVED RISK"`, `gate: null`, `determinate: false`, `indeterminateReasons: ["exit-depth"]`, flags `["concentration"]`.
+    - `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` (BONK): `score: 6`, `band: "LOWER OBSERVED RISK"`, `gate: null`, `determinate: false`, `indeterminateReasons: ["exit-depth"]`, flags `["concentration"]`.

@@ -1,0 +1,54 @@
+{
+ "mint": "4wopERxtKHjzaANSywo9BVVycGJ7q7uXJ38Q6EoCpump",
+ "symbol": "Pokecity",
+ "observedAt": "2026-11-27T14:50:05.691Z",
+ "facts": {
+  "mintAuthorityActive": false,
+  "freezeAuthorityActive": false,
+  "topHolderPct": 99.48,
+  "top10HolderPct": 99.89,
+  "top20HolderPct": 99.94,
+  "slot": 474589751,
+  "holderCount": 20,
+  "holderCountIsFloor": true,
+  "supplyUi": 988859422.383763,
+  "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "extensions": {
+   "hasPermanentDelegate": false,
+   "hasTransferFee": false,
+   "effectiveFeeBasisPoints": null,
+   "scheduledFeeBasisPoints": null,
+   "scheduledFeeEpoch": null,
+   "nonTransferable": false,
+   "defaultFrozen": false,
+   "hasTransferHook": false,
+   "hasConfidentialTransfer": false,
+   "hasMintCloseAuthority": false,
+   "transferFeeConfigAuthority": null,
+   "withdrawWithheldAuthority": null,
+   "transferFeeMaximumFee": null,
+   "effectiveFeeRateBps": null,
+   "transferHookAuthority": null,
+   "transferHookProgramId": null,
+   "hasPausableConfig": false,
+   "pausableAuthorityActive": false,
+   "transfersPaused": false,
+   "hasScaledUiAmount": false,
+   "scaledUiAuthorityActive": false,
+   "unknownExtensions": [],
+   "unparseableExtensionCount": 0
+  },
+  "liquidity": {
+   "status": "not-detected",
+   "poolCount": 0,
+   "lpStatus": "not-checked",
+   "venues": {
+    "raydiumAmmV4": 0,
+    "meteoraDlmm": 0,
+    "meteoraDammV2": 0,
+    "meteoraDammV1": 0,
+    "orcaWhirlpool": 0
+   }
+  }
+ }
+}

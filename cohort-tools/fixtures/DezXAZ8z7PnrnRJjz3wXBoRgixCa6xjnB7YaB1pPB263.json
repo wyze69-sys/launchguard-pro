@@ -1,0 +1,54 @@
+{
+ "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+ "symbol": "BONK",
+ "observedAt": "2026-11-27T14:52:03.328Z",
+ "facts": {
+  "mintAuthorityActive": false,
+  "freezeAuthorityActive": false,
+  "topHolderPct": 10.39,
+  "top10HolderPct": 40.57,
+  "top20HolderPct": 50.47,
+  "slot": 474590312,
+  "holderCount": 20,
+  "holderCountIsFloor": true,
+  "supplyUi": 87994285704948.6,
+  "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "extensions": {
+   "hasPermanentDelegate": false,
+   "hasTransferFee": false,
+   "effectiveFeeBasisPoints": null,
+   "scheduledFeeBasisPoints": null,
+   "scheduledFeeEpoch": null,
+   "nonTransferable": false,
+   "defaultFrozen": false,
+   "hasTransferHook": false,
+   "hasConfidentialTransfer": false,
+   "hasMintCloseAuthority": false,
+   "transferFeeConfigAuthority": null,
+   "withdrawWithheldAuthority": null,
+   "transferFeeMaximumFee": null,
+   "effectiveFeeRateBps": null,
+   "transferHookAuthority": null,
+   "transferHookProgramId": null,
+   "hasPausableConfig": false,
+   "pausableAuthorityActive": false,
+   "transfersPaused": false,
+   "hasScaledUiAmount": false,
+   "scaledUiAuthorityActive": false,
+   "unknownExtensions": [],
+   "unparseableExtensionCount": 0
+  },
+  "liquidity": {
+   "status": "detected",
+   "poolCount": 1663,
+   "lpStatus": "not-checked",
+   "venues": {
+    "raydiumAmmV4": 128,
+    "meteoraDlmm": 401,
+    "meteoraDammV2": 238,
+    "meteoraDammV1": 346,
+    "orcaWhirlpool": 550
+   }
+  }
+ }
+}

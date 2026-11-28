@@ -1,0 +1,81 @@
+{
+  "recorded_at": "2026-11-28T16:46:00.783Z",
+  "frozen_risk_sha256": "0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648",
+  "fixtures": {
+    "4wopERxtKHjzaANSywo9BVVycGJ7q7uXJ38Q6EoCpump": {
+      "fixture_sha256": "1d5e8158cc04e1d23b11140d2506d1373c0d4dc29018268a27311a7b69acee76",
+      "symbol": "Pokecity",
+      "observedAt": "2026-11-27T14:50:05.691Z",
+      "expected": {
+        "score": 25,
+        "band": "LOWER OBSERVED RISK",
+        "gate": null,
+        "gatesFired": [],
+        "flags": [
+          {
+            "key": "concentration",
+            "severity": "high",
+            "points": 25,
+            "detail": "Legacy concentration (driver: largest account): largest account 99.5% (25 pts), top-10 accounts 99.9% (15 pts)."
+          },
+          {
+            "key": "no-liquidity-detected",
+            "severity": "low",
+            "points": 0,
+            "detail": "No pool was detected for this mint on the checked venues (Raydium AMM v4, Meteora DLMM, Meteora DAMM v2, Meteora DAMM v1, Orca Whirlpool). This is not proof of a rug: the token may trade on another DEX, be pre-launch, or use a pool the check cannot see."
+          }
+        ],
+        "determinate": false,
+        "indeterminateReasons": [
+          "exit-depth"
+        ]
+      }
+    },
+    "EHPugw1ghE46BeySAa7cHvoZHwYometbp1aK1Q7jpump": {
+      "fixture_sha256": "ed47708e3d59154373c8988694ef4f67f4229edb7c48d499edb3f62ab2230586",
+      "symbol": "MONEYBIZ",
+      "observedAt": "2026-11-27T14:50:18.276Z",
+      "expected": {
+        "score": 25,
+        "band": "LOWER OBSERVED RISK",
+        "gate": null,
+        "gatesFired": [],
+        "flags": [
+          {
+            "key": "concentration",
+            "severity": "high",
+            "points": 25,
+            "detail": "Legacy concentration (driver: largest account): largest account 98.9% (25 pts), top-10 accounts 99.6% (15 pts)."
+          }
+        ],
+        "determinate": false,
+        "indeterminateReasons": [
+          "exit-depth"
+        ]
+      }
+    },
+    "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263": {
+      "fixture_sha256": "3e803d591a6b5853d1558a02de579d5fc95473b8ad9c00d7461676ce16e2c728",
+      "symbol": "BONK",
+      "observedAt": "2026-11-27T14:52:03.328Z",
+      "expected": {
+        "score": 6,
+        "band": "LOWER OBSERVED RISK",
+        "gate": null,
+        "gatesFired": [],
+        "flags": [
+          {
+            "key": "concentration",
+            "severity": "low",
+            "points": 6,
+            "detail": "Legacy concentration (driver: largest account): largest account 10.4% (6 pts), top-10 accounts 40.6% (0 pts)."
+          }
+        ],
+        "determinate": false,
+        "indeterminateReasons": [
+          "exit-depth"
+        ]
+      }
+    }
+  }
+}
