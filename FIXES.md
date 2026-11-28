@@ -290,3 +290,14 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - `test/step9-batch.test.js` (`E4` test): verified `runBatch()` without `concurrency` and CLI `batch <file> --cache-ttl 0` run 2 scans in flight, while explicit `concurrency: 4` and `--concurrency 4` run 4 scans in flight (`DEFAULT_CONCURRENCY === 2`).
   - `node --test "test/*.test.js"`: **514 tests, 514 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Prompt 4 — #19: Batch Error Rows Not Marked as Cache Hits
+
+- **Changed:** `src/lib/ops/batch.js` (`inFlight` deduplication branch) — waits for `shared = await inFlight.get(mint)` before counting a hit, and only increments `cacheHits` and attaches `cache: { hit: true, ttl_ms: cacheTtlMs }` when `!shared?.error`. Concurrent error duplicates still share the in-flight scan result without falsely reporting a TTL cache hit.
+- **Pre-fix failure evidence (`node --test test/audit-a7-batch.test.js` at `a288080`):** 1 passed (positive control), 1 failed (`#19: concurrent duplicate of a failing mint yields cache_hits 0 and no cache marker on duplicate error row` failed with `AssertionError: error rows must not increment cache_hits (1 !== 0)`).
+- **Post-fix result & Windows totals:**
+  - `node --test test/audit-a7-batch.test.js`: 2 passed, 0 failed (failing-transport + `mint_not_found` duplicates yield `cache_hits: 0` and `cache === undefined`; succeeding duplicate still counts `cache_hits: 1`).
+  - `node --test "test/*.test.js"`: **522 tests, 522 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.

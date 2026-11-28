@@ -231,11 +231,16 @@ export async function runBatch(mints, options = {}) {
         row = { ...cached.output, cache: { hit: true, ttl_ms: cacheTtlMs } };
       } else if (cacheTtlMs > 0 && inFlight.has(mint)) {
         // Same mint already being scanned in this run: share that
-        // scan instead of paying for a second one; the row is a TTL
-        // replay of the shared result (original data_as_of).
-        cacheHits += 1;
+        // scan instead of paying for a second one; only count/mark as a
+        // TTL cache hit when the shared result succeeded (errors are
+        // never cached).
         const shared = await inFlight.get(mint);
-        row = { ...shared, cache: { hit: true, ttl_ms: cacheTtlMs } };
+        if (shared?.error) {
+          row = { ...shared };
+        } else {
+          cacheHits += 1;
+          row = { ...shared, cache: { hit: true, ttl_ms: cacheTtlMs } };
+        }
       } else {
         const promise = scanRow(mint);
         if (cacheTtlMs > 0) inFlight.set(mint, promise);
