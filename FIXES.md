@@ -204,3 +204,19 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
 - Simulated evaluation date: `2026-12-10T00:00:00.000Z` (after `2026-12-04`) on an isolated temp copy of `cohort/`:
   - `total=80`, `amendment-excluded=16`, `already-labelled=0`, `due=64`, `pending(not-yet-due)=0`
   - Real `cohort/` was never written to.
+
+---
+
+### Part E1 — Strict Policy Keys & Preset-Name Collision Warning (P-1 / P-2)
+
+- **Changed:**
+  - `src/lib/scoring/gate.js` — `validatePolicy` rejects unknown top-level keys (outside consumed set `["preset", "name", "gates", "signals", "unknown"]`) and unknown `signals` keys (outside `["block_at_score", "warn_at_score"]`) with a `TypeError` naming the offending key(s) and location (matching unknown gate keys), guards array values on `gates`/`signals`, adds optional `onWarn` callback support across `validatePolicy` / `resolvePolicy` / `loadPolicyFile` while preserving all existing positional signatures, and emits `WARNING: policy name "<name>" matches a preset name but the effective preset is "<effective>"; the name is a label only` once whenever `raw.name` matches a built-in preset name that differs from `base.name`.
+  - `src/cli.js` — added `writeCliWarning` (`process.stderr.write`) and passed `{ onWarn: writeCliWarning }` when loading/resolving policy in both `batch`/`watch` and `gate` so stdout JSON stays pure.
+- **Pre-fix failure evidence (`node --test test/audit-e1-policy-strict.test.js` at `fb2d5a7`):** 3 failed, 2 passed out of 5 tests:
+  - Unknown top-level key (`{ typo_key: 1 }`): `AssertionError: Missing expected exception.`
+  - Unknown `signals` key (`{ signals: { block_scor: 60 } }`): `AssertionError: Missing expected exception.`
+  - Preset-name collision (`{ preset: "balanced", name: "strict" }`): `AssertionError: Expected values to be strictly equal: 0 !== 1` (zero warnings emitted).
+- **Post-fix result & Windows totals:**
+  - `node --test test/audit-e1-policy-strict.test.js`: 5 passed, 0 failed.
+  - `node --test "test/*.test.js"`: **509 tests, 509 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.

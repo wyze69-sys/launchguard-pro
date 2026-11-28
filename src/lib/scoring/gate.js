@@ -76,11 +76,27 @@ export const PRESETS = {
 export const DEFAULT_PRESET = "balanced";
 
 const hasPreset = (name) => typeof name === "string" && Object.hasOwn(PRESETS, name);
+const KNOWN_POLICY_KEYS = new Set(["preset", "name", "gates", "signals", "unknown"]);
+const SIGNAL_KEYS = ["block_at_score", "warn_at_score"];
 
-/** Validate + normalise a parsed policy object. Throws TypeError on bad shape. */
-export function validatePolicy(raw, source = "policy") {
+/**
+ * Validate + normalise a parsed policy object. Throws TypeError on bad shape.
+ * Emits non-fatal warnings (such as preset-name collisions) via options.onWarn.
+ */
+export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {}) {
+  const source = typeof sourceOrOptions === "string" ? sourceOrOptions : "policy";
+  const options = typeof sourceOrOptions === "object" && sourceOrOptions !== null ? sourceOrOptions : maybeOptions;
+  const onWarn = typeof options?.onWarn === "function" ? options.onWarn : () => {};
+
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new TypeError(`${source}: policy must be a JSON object`);
+  }
+  const unknownTopKeys = Object.keys(raw).filter((k) => !KNOWN_POLICY_KEYS.has(k));
+  if (unknownTopKeys.length === 1) {
+    throw new TypeError(`${source}: unknown top-level key "${unknownTopKeys[0]}"`);
+  }
+  if (unknownTopKeys.length > 1) {
+    throw new TypeError(`${source}: unknown top-level keys ${unknownTopKeys.map((k) => `"${k}"`).join(", ")}`);
   }
   // A file that ASKS for a preset via "preset" must name one that
   // exists: silently falling back to balanced would discard the
@@ -102,7 +118,9 @@ export function validatePolicy(raw, source = "policy") {
     unknown: base.unknown,
   };
   if (raw.gates !== undefined) {
-    if (!raw.gates || typeof raw.gates !== "object") throw new TypeError(`${source}: "gates" must be an object`);
+    if (!raw.gates || typeof raw.gates !== "object" || Array.isArray(raw.gates)) {
+      throw new TypeError(`${source}: "gates" must be an object`);
+    }
     for (const [k, v] of Object.entries(raw.gates)) {
       if (!GATE_KEYS.includes(k)) throw new TypeError(`${source}: unknown gate key "${k}"`);
       if (!ACTIONS.has(v)) throw new TypeError(`${source}: gate "${k}" action must be block|warn|allow`);
@@ -110,8 +128,17 @@ export function validatePolicy(raw, source = "policy") {
     }
   }
   if (raw.signals !== undefined) {
-    if (!raw.signals || typeof raw.signals !== "object") throw new TypeError(`${source}: "signals" must be an object`);
-    for (const k of ["block_at_score", "warn_at_score"]) {
+    if (!raw.signals || typeof raw.signals !== "object" || Array.isArray(raw.signals)) {
+      throw new TypeError(`${source}: "signals" must be an object`);
+    }
+    const unknownSignalKeys = Object.keys(raw.signals).filter((k) => !SIGNAL_KEYS.includes(k));
+    if (unknownSignalKeys.length === 1) {
+      throw new TypeError(`${source}: unknown signals key "${unknownSignalKeys[0]}"`);
+    }
+    if (unknownSignalKeys.length > 1) {
+      throw new TypeError(`${source}: unknown signals keys ${unknownSignalKeys.map((k) => `"${k}"`).join(", ")}`);
+    }
+    for (const k of SIGNAL_KEYS) {
       if (raw.signals[k] !== undefined) {
         const v = raw.signals[k];
         if (v !== null && !(typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100)) {
@@ -127,17 +154,20 @@ export function validatePolicy(raw, source = "policy") {
     }
     policy.unknown = raw.unknown;
   }
+  if (hasPreset(raw.name) && raw.name !== base.name) {
+    onWarn(`WARNING: policy name "${raw.name}" matches a preset name but the effective preset is "${base.name}"; the name is a label only`);
+  }
   return policy;
 }
 
-export function resolvePolicy({ policyObject = null, presetName = null } = {}) {
-  if (policyObject) return validatePolicy(policyObject, "policy file");
+export function resolvePolicy({ policyObject = null, presetName = null, onWarn = null } = {}) {
+  if (policyObject) return validatePolicy(policyObject, "policy file", { onWarn });
   const name = presetName ?? DEFAULT_PRESET;
   if (!hasPreset(name)) throw new TypeError(`unknown preset "${name}" (expected strict|balanced|degen)`);
   return structuredClone(PRESETS[name]);
 }
 
-export async function loadPolicyFile(path) {
+export async function loadPolicyFile(path, options = {}) {
   const text = await readFile(path, "utf8");
   let parsed;
   try {
@@ -145,7 +175,7 @@ export async function loadPolicyFile(path) {
   } catch {
     throw new TypeError(`policy file ${path}: not valid JSON`);
   }
-  return validatePolicy(parsed, `policy file ${path}`);
+  return validatePolicy(parsed, `policy file ${path}`, options);
 }
 
 // ---------------------------------------------------------------------------

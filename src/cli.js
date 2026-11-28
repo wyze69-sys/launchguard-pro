@@ -108,6 +108,10 @@ async function readMintList(fileArg) {
     .filter((l) => l && !l.startsWith("#"));
 }
 
+function writeCliWarning(msg) {
+  process.stderr.write(`${msg}\n`);
+}
+
 function errorExit({ command, mint = null, cluster, error, started, human }) {
   emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), {
     human,
@@ -485,10 +489,10 @@ async function main(argv) {
     let policySource;
     try {
       if (args.policy) {
-        policy = await loadPolicyFile(args.policy);
+        policy = await loadPolicyFile(args.policy, { onWarn: writeCliWarning });
         policySource = `file:${args.policy}`;
       } else {
-        policy = resolvePolicy({ presetName: args.preset ?? null });
+        policy = resolvePolicy({ presetName: args.preset ?? null, onWarn: writeCliWarning });
         policySource = `preset:${policy.name}`;
       }
     } catch (err) {
@@ -641,10 +645,10 @@ async function main(argv) {
   let policySource;
   try {
     if (args.policy) {
-      policy = await loadPolicyFile(args.policy);
+      policy = await loadPolicyFile(args.policy, { onWarn: writeCliWarning });
       policySource = `file:${args.policy}`;
     } else {
-      policy = resolvePolicy({ presetName: args.preset ?? null });
+      policy = resolvePolicy({ presetName: args.preset ?? null, onWarn: writeCliWarning });
       policySource = `preset:${policy.name}`;
     }
   } catch (err) {
