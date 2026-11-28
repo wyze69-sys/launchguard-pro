@@ -450,3 +450,33 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - Full Windows suite (`node --test "test/*.test.js"`): **544 tests, 544 pass, 0 fail, 0 skipped**.
   - Cohort suites (`node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`): all assertions passed.
   - Integrity check: `risk.js`, `solana.js`, `config.js`, `memo.js`, `cohort/scores.jsonl` (`63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`), and `cohort/state.json` (`e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`) are all byte-identical.
+
+---
+
+### Prompt 11 — Facts Layer Extension (`solana.js` + `chain/custody.js`)
+
+- **Authorization & Hash Transition (`src/lib/solana.js` authorized; `FREEZE.md` untouched for manager re-freeze):**
+  - Before (`17d3346`) `src/lib/solana.js` SHA-256: `31c497787441ab5f2ad5db87fb01ecf9c3b0116a8b9e1cd602ae3862df2e9900`
+  - After `src/lib/solana.js` SHA-256: `1762d258056d8447c73e4cded70ef13fe9c904a9d6a309b7ad461ded836e8f41`
+  - New helper module: `src/lib/chain/custody.js`
+  - Untouched protected files verified byte-identical:
+    - `src/lib/risk.js`: `c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647`
+    - `src/lib/report.js`: `0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262`
+    - `src/lib/config.js`: `330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1`
+    - `src/lib/memo.js`: `28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880`
+    - `cohort/scores.jsonl`: `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`
+    - `cohort/state.json`: `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`
+- **Key-Set Test Extensions:** None — zero existing tests were modified (`step2-parity.test.js` and all prior tests pass without changing existing assertions).
+- **Supported Venue IDs (copied verbatim from `VENUES` in `src/lib/chain/layouts.js`):**
+  - `'raydium-amm-v4'`, `'raydium-cpmm'`, `'raydium-clmm'`, `'orca-whirlpool'`, `'pumpswap'`, `'meteora-dbc'`, `'meteora-damm-v2'`, `'meteora-dlmm'`.
+  - `'meteora-damm-v1'` remains existence-only in `src/lib/solana.js` `LIQUIDITY_VENUES` (no decoder; never classified as `pool-vault`).
+- **Adapters Verified in `pool-vault` Fixtures (`test/prompt11-facts-layer.test.js`):**
+  - `pumpswap` (`Gf7s...` style pool-owned vaults), `raydium-amm-v4` (`venue-raydium-amm-v4.json`, shared authority PDA `5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1` paired with `fetchLiquidity` GPA discovery), and `meteora-dbc` (Batch 1 pool + Batch 2 linked `PoolConfig` + vaults).
+- **Creator & Sellsim Confirmation:**
+  - Creator precedence: `options.creator` -> `curve.creator` (offset `49`) -> `dbc.creator` (offset `104`); disagreeing on-chain sources resolve to `evidence: 'conflict'` with null holdings; missing creator resolves to `'not-observed'` with null holdings; known creator with 0 matches resolves to measured `0` (`evidence: 'observed'`). No pump.fun HTTP API calls.
+  - `src/lib/checks/sellsim.js` contains zero bonding-curve sell math (no conflict).
+- **Exit Probe Scope Statement:**
+  - `"pump-curve"` is the only `probed` route in Prompt 11 (`decodePumpBondingCurve` exposes no fee field; Token-2022 transfer fee applies first, then constant-product curve sell on virtual reserves with `100` bps `assumed-fee` on the quote leg).
+  - Because no shipped pool decoder exposes a fee rate, every pool route in `exitProbe.routesChecked` is emitted with `disposition: "unsupported"` and `reason: "fee-rate-unavailable"` (pool route probing is deferred to a future enhancement; graduated tokens without a live curve report `complete: false`).
+- **Pre-fix Failing-First Run (`node --test test/prompt11-facts-layer.test.js` at `17d3346`):** 6 failed, 1 passed (`scoreMint` old-vs-extended regression passed; all 6 live `fetchMintFacts` feature tests failed as expected before implementation).
+- **Measurement (`scripts/prompt11-measure.mjs`):** `PENDING-RPC` — committed script compares pre-Prompt-11 baseline vs new `fetchMintFacts` on >=20 fresh mints (`LAUNCHGUARD_RPC_MAINNET`); intentionally not executed against public mainnet RPC due to `429` throttling on `getTokenLargestAccounts`.
