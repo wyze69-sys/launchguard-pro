@@ -215,9 +215,13 @@ async function cli(args, { cwd = process.cwd(), stdin = null } = {}) {
   }
 }
 
+function normalizeTmpSeparators(s) {
+  return s.replace(/<TMP>[^"]*/g, (m) => m.replace(/\\\\/g, "/"));
+}
+
 function normalizeGolden(s, dir) {
   const escDir = dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return s
+  const normalized = s
     .replace(/"elapsed_ms":\d+/g, '"elapsed_ms":0')
     .replace(/"median_interval_ms":\d+/g, '"median_interval_ms":0')
     .replace(/"\d{4}-\d{2}-\d{2}T[^"]+"/g, '"<ISO>"')
@@ -225,6 +229,7 @@ function normalizeGolden(s, dir) {
     .replace(/"file_digest":"[0-9a-f]{64}"/g, '"file_digest":"<HEX64>"')
     .replace(new RegExp(`127\\.0\\.0\\.1:${rpcServer.address().port}`, "g"), "127.0.0.1:<PORT>")
     .replace(new RegExp(escDir.replace(/\\\\/g, "\\\\\\\\"), "g"), "<TMP>");
+  return normalizeTmpSeparators(normalized);
 }
 
 function normalizeSellsimVolatile(s) {
@@ -450,7 +455,7 @@ test("E2 case 16: Golden valid-input matrix matches pre-E2 (97c00b3) stdout byte
     const r = await cli(a);
     assert.equal(r.code, GOLDENS[k].code, `${k}: exit code mismatch`);
     let actual = normalizeGolden(r.stdout, gDir);
-    let expected = GOLDENS[k].stdout;
+    let expected = normalizeTmpSeparators(GOLDENS[k].stdout);
     if (k.startsWith("sellsim_")) {
       actual = normalizeSellsimVolatile(actual);
       expected = normalizeSellsimVolatile(expected);
@@ -463,11 +468,11 @@ test("E2 case 16: Golden valid-input matrix matches pre-E2 (97c00b3) stdout byte
   for (const [k, a] of [["batch_stdin", ["batch", "-"]], ["batch_omit", ["batch"]]]) {
     const r = await cli(a, { stdin: `${MINT_CLASSIC}\n` });
     assert.equal(r.code, GOLDENS[k].code, `${k}: exit code`);
-    assert.equal(normalizeGolden(r.stdout, gDir), GOLDENS[k].stdout, `${k}: stdout`);
+    assert.equal(normalizeGolden(r.stdout, gDir), normalizeTmpSeparators(GOLDENS[k].stdout), `${k}: stdout`);
   }
 
   await cli(["watch", mintsFile], { cwd: gDir });
   const tlDef = await cli(["timeline", MINT_CLASSIC], { cwd: gDir });
   assert.equal(tlDef.code, GOLDENS.timeline_default_state.code);
-  assert.equal(normalizeGolden(tlDef.stdout, gDir), GOLDENS.timeline_default_state.stdout);
+  assert.equal(normalizeGolden(tlDef.stdout, gDir), normalizeTmpSeparators(GOLDENS.timeline_default_state.stdout));
 });
