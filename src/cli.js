@@ -81,14 +81,15 @@ function emit(output, { human = false, headline = null } = {}) {
 }
 
 const USAGE =
-  "launchguard-pro gate <mint> [--policy <file>] [--blacklist <file>] [--sell-gate <sellsim-result.json>] [--human] | " +
-  "launchguard-pro sellsim <mint> [--amount <raw>] [--dust] [--human] | " +
-  "launchguard-pro scan <mint> --deep [--deep-budget N] [--bundle <file>] [--human] | " +
-  "launchguard-pro verify-bundle <file> [--human] | " +
-  "launchguard-pro batch [<file>|--] [--concurrency N] [--cache-ttl <seconds>] [--policy <file>] [--preset <name>] [--blacklist <file>] [--human] | " +
-  "launchguard-pro watch [<file>|--] [--state <file>] [--webhook <url>] [--discord <url>] [--test-alert] [--human] | " +
-  "launchguard-pro timeline <mint> --state <file> [--out <html-file>] [--human] | " +
-  "launchguard-pro doctor [--human]";
+  "launchguard-pro gate <mint> [--policy <file>] [--preset <name>] [--blacklist <file>] [--sell-gate <sellsim-result.json>] [--full] | " +
+  "launchguard-pro sellsim <mint> [--amount <raw>] [--dust] | " +
+  "launchguard-pro scan <mint> [--deep] [--deep-budget N] [--bundle <file>] | " +
+  "launchguard-pro verify-bundle <file> | " +
+  "launchguard-pro batch [<file>|--] [--concurrency N] [--cache-ttl <seconds>] [--policy <file>] [--preset <name>] [--blacklist <file>] | " +
+  "launchguard-pro watch [<file>|--] [--state <file>] [--webhook <url>] [--discord <url>] [--test-alert] [--policy <file>] [--preset <name>] [--blacklist <file>] | " +
+  "launchguard-pro timeline <mint> [--state <file>] [--out <html-file>] | " +
+  "launchguard-pro doctor | " +
+  "Global flags (all commands): [--cluster <name>] [--human] [--lenient]";
 
 // Mint list for batch/watch: one mint per line from a file, or stdin
 // when the argument is "-" or omitted. Blank lines and #-comments
