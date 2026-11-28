@@ -87,16 +87,22 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
   const source = typeof sourceOrOptions === "string" ? sourceOrOptions : "policy";
   const options = typeof sourceOrOptions === "object" && sourceOrOptions !== null ? sourceOrOptions : maybeOptions;
   const onWarn = typeof options?.onWarn === "function" ? options.onWarn : () => {};
+  const lenient = Boolean(options?.lenient);
 
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new TypeError(`${source}: policy must be a JSON object`);
   }
   const unknownTopKeys = Object.keys(raw).filter((k) => !KNOWN_POLICY_KEYS.has(k));
-  if (unknownTopKeys.length === 1) {
-    throw new TypeError(`${source}: unknown top-level key "${unknownTopKeys[0]}"`);
-  }
-  if (unknownTopKeys.length > 1) {
-    throw new TypeError(`${source}: unknown top-level keys ${unknownTopKeys.map((k) => `"${k}"`).join(", ")}`);
+  if (unknownTopKeys.length) {
+    if (lenient) {
+      for (const k of unknownTopKeys) {
+        onWarn(`WARNING: ${source}: unknown top-level key "${k}" (ignored)`);
+      }
+    } else if (unknownTopKeys.length === 1) {
+      throw new TypeError(`${source}: unknown top-level key "${unknownTopKeys[0]}"`);
+    } else {
+      throw new TypeError(`${source}: unknown top-level keys ${unknownTopKeys.map((k) => `"${k}"`).join(", ")}`);
+    }
   }
   // A file that ASKS for a preset via "preset" must name one that
   // exists: silently falling back to balanced would discard the
@@ -122,7 +128,13 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
       throw new TypeError(`${source}: "gates" must be an object`);
     }
     for (const [k, v] of Object.entries(raw.gates)) {
-      if (!GATE_KEYS.includes(k)) throw new TypeError(`${source}: unknown gate key "${k}"`);
+      if (!GATE_KEYS.includes(k)) {
+        if (lenient) {
+          onWarn(`WARNING: ${source}: unknown gate key "${k}" (ignored)`);
+          continue;
+        }
+        throw new TypeError(`${source}: unknown gate key "${k}"`);
+      }
       if (!ACTIONS.has(v)) throw new TypeError(`${source}: gate "${k}" action must be block|warn|allow`);
       policy.gates[k] = v;
     }
@@ -132,11 +144,16 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
       throw new TypeError(`${source}: "signals" must be an object`);
     }
     const unknownSignalKeys = Object.keys(raw.signals).filter((k) => !SIGNAL_KEYS.includes(k));
-    if (unknownSignalKeys.length === 1) {
-      throw new TypeError(`${source}: unknown signals key "${unknownSignalKeys[0]}"`);
-    }
-    if (unknownSignalKeys.length > 1) {
-      throw new TypeError(`${source}: unknown signals keys ${unknownSignalKeys.map((k) => `"${k}"`).join(", ")}`);
+    if (unknownSignalKeys.length) {
+      if (lenient) {
+        for (const k of unknownSignalKeys) {
+          onWarn(`WARNING: ${source}: unknown signals key "${k}" (ignored)`);
+        }
+      } else if (unknownSignalKeys.length === 1) {
+        throw new TypeError(`${source}: unknown signals key "${unknownSignalKeys[0]}"`);
+      } else {
+        throw new TypeError(`${source}: unknown signals keys ${unknownSignalKeys.map((k) => `"${k}"`).join(", ")}`);
+      }
     }
     for (const k of SIGNAL_KEYS) {
       if (raw.signals[k] !== undefined) {
@@ -160,8 +177,8 @@ export function validatePolicy(raw, sourceOrOptions = "policy", maybeOptions = {
   return policy;
 }
 
-export function resolvePolicy({ policyObject = null, presetName = null, onWarn = null } = {}) {
-  if (policyObject) return validatePolicy(policyObject, "policy file", { onWarn });
+export function resolvePolicy({ policyObject = null, presetName = null, onWarn = null, lenient = false } = {}) {
+  if (policyObject) return validatePolicy(policyObject, "policy file", { onWarn, lenient });
   const name = presetName ?? DEFAULT_PRESET;
   if (!hasPreset(name)) throw new TypeError(`unknown preset "${name}" (expected strict|balanced|degen)`);
   return structuredClone(PRESETS[name]);

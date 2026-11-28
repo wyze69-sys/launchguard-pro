@@ -223,11 +223,37 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
 
 ---
 
-### Part E2 — Stopped Pending Manager Resolution
+### Part E2 — Strict Command-Aware CLI Validation & `--lenient` Mode (Manager Decisions 1 & 2)
 
-Stopped before implementation per the escalation rule (two spec-vs-code/test contradictions identified):
-1. Deriving strict CLI allowed flag sets exclusively from the current `USAGE` string (`src/cli.js:83-91`) breaks existing implemented CLI code and passing tests (`gate --full` and `gate --preset` in `test/step3-cli.test.js`, `watch --blacklist` in `test/audit-a2-watch.test.js`, `scan --bundle` without `--deep` in `test/step9-cli-integration.test.js`, plus global `--cluster`, `watch --policy`/`--preset`, and default `--state` on `timeline`).
-2. Test case #6 (`{"name":"strict"}` with no `preset` key -> stderr warning in both modes; verdict as today) contradicts `src/lib/scoring/gate.js` (`presetKey = raw.preset ?? raw.name` gives effective preset `"strict"`), `docs/JSON_CONTRACT_V1.md §6`, `policies/*.json`, and Part E1's rule that collision warnings fire when `name` differs from the effective preset.
+- **Manager Decisions Applied:**
+  1. **Decision 1 (`USAGE` aligned to implemented/tested CLI surface, Commit 1 `97c00b3`):** updated `USAGE` in `src/cli.js` to document `[--preset <name>] [--full]` on `gate`, `[--policy <file>] [--preset <name>] [--blacklist <file>]` on `watch`, optional `[--deep]` on `scan`, optional `[--state <file>]` on `timeline`, and global `[--cluster <name>] [--human] [--lenient]`.
+  2. **Decision 2 (case #6 corrected):** confirmed `gate.js` `presetKey = raw.preset ?? raw.name` gives effective preset `"strict"` for `{"name":"strict"}` (zero warnings, strict verdict) and warns once for `{"preset":"balanced","name":"strict"}` (balanced verdict).
+
+- **Per-Command CLI Spec Table (plus globals `--cluster <name>`, `--human`, `--lenient` on every command):**
+
+  | Command | Positional Arity | Allowed Command Flags |
+  |---|---|---|
+  | `gate` | `<mint>` (`maxPos: 1`) | `--policy <file>`, `--preset <name>`, `--blacklist <file>`, `--sell-gate <file>`, `--full` |
+  | `sellsim` | `<mint>` (`maxPos: 1`) | `--amount <raw>`, `--dust` |
+  | `scan` | `<mint>` (`maxPos: 1`) | `--deep`, `--deep-budget <N>`, `--bundle <file>` |
+  | `verify-bundle` | `<file>` (`maxPos: 1`) | *(none)* |
+  | `batch` | `[<file>\|-]` (`maxPos: 1`) | `--concurrency <N>`, `--cache-ttl <seconds>`, `--policy <file>`, `--preset <name>`, `--blacklist <file>` |
+  | `watch` | `[<file>\|-]` (`maxPos: 1`) | `--state <file>`, `--webhook <url>`, `--discord <url>`, `--test-alert`, `--policy <file>`, `--preset <name>`, `--blacklist <file>` |
+  | `timeline` | `<mint>` (`maxPos: 1`) | `--state <file>`, `--out <html-file>` |
+  | `doctor` | *(none)* (`maxPos: 0`) | *(none)* |
+
+- **Changed:**
+  - `src/cli.js` — replaced global flat `parseArgs` with command-aware `COMMAND_SPECS` validation (`unknown flag`, cross-command `flag not allowed`, dangling value flags, extra positionals beyond `maxPos`), exiting `2` via typed `GateError` BEFORE any RPC work in default strict mode; added `--lenient` converting those CLI errors and E1 unknown-policy-key rejections into per-item `WARNING:` stderr lines while ignoring offending items with pre-fix semantics (`stdout` JSON stays pure; `--human` prints warnings + headline on stderr; policy warnings print once per batch run; unparseable policy JSON still exits `2`).
+  - `src/lib/scoring/gate.js` — threaded `lenient` option through `validatePolicy` / `resolvePolicy` / `loadPolicyFile` to warn-and-drop unknown keys on `stderr` (`onWarn`) when `lenient: true`, preserving hard errors for bad values/presets/JSON and strict rejections when `lenient: false`.
+- **Pre-fix failure evidence (`node --test test/audit-e2-cli-strict.test.js` at `97c00b3`):** 3 passed (`Decision 2`, `Decision 1`, `Golden matrix`), 3 failed out of 6 tests:
+  - Strict cases `1-4 & 7-14` + dangling `--cluster` + `doctor extra`: `7. cross-command --webhook on gate: must make 0 RPC calls` (`14 !== 0`).
+  - `case 5` (`--lenient` unknown policy key): exited `2` instead of `0` (`unknown top-level key "unknown_top"` rejected).
+  - `case 15` (`--lenient` CLI validation): `7. gate --webhook: expected WARNING on stderr, got ""`.
+- **Post-fix result, Windows totals, and hash verification:**
+  - `node --test test/audit-e2-cli-strict.test.js`: 6 passed, 0 failed (all 22 golden shapes match pre-E2 `97c00b3` byte-for-byte after normalizing dynamic timestamps/port/paths/digests).
+  - `node --test "test/*.test.js"`: **520 tests, 520 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+  - Frozen five (`src/lib/{risk,solana,config,memo,report}.js`) and `cohort/*`, `cohort-tools/*`, `docs/JSON_CONTRACT_V1.md`, `CHECKPOINT.md` verified byte-identical (`git diff --name-only fb2d5a7..HEAD` empty).
 
 ---
 

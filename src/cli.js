@@ -48,29 +48,99 @@ import {
   SCHEMA_VERSION,
 } from "./lib/scoring/gate.js";
 
+const VALUE_FLAG_KEYS = {
+  "--cluster": "cluster",
+  "--policy": "policy",
+  "--preset": "preset",
+  "--blacklist": "blacklist",
+  "--sell-gate": "sellGate",
+  "--amount": "amount",
+  "--deep-budget": "deepBudget",
+  "--bundle": "bundle",
+  "--concurrency": "concurrency",
+  "--cache-ttl": "cacheTtl",
+  "--state": "state",
+  "--webhook": "webhook",
+  "--discord": "discord",
+  "--out": "out",
+};
+
+const BOOL_FLAG_KEYS = {
+  "--human": "human",
+  "--lenient": "lenient",
+  "--full": "full",
+  "--dust": "dust",
+  "--deep": "deep",
+  "--test-alert": "testAlert",
+};
+
+const GLOBAL_VALUE_FLAGS = new Set(["--cluster"]);
+const GLOBAL_BOOL_FLAGS = new Set(["--human", "--lenient"]);
+
+const COMMAND_SPECS = {
+  gate: { maxPos: 1, flags: new Set(["--policy", "--preset", "--blacklist", "--sell-gate", "--full"]) },
+  sellsim: { maxPos: 1, flags: new Set(["--amount", "--dust"]) },
+  scan: { maxPos: 1, flags: new Set(["--deep", "--deep-budget", "--bundle"]) },
+  "verify-bundle": { maxPos: 1, flags: new Set() },
+  batch: { maxPos: 1, flags: new Set(["--concurrency", "--cache-ttl", "--policy", "--preset", "--blacklist"]) },
+  watch: { maxPos: 1, flags: new Set(["--state", "--webhook", "--discord", "--test-alert", "--policy", "--preset", "--blacklist"]) },
+  timeline: { maxPos: 1, flags: new Set(["--state", "--out"]) },
+  doctor: { maxPos: 0, flags: new Set() },
+};
+
 function parseArgs(argv) {
-  const args = { _: [], human: false, full: false };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === "--human") args.human = true;
-    else if (a === "--full" || a === "--deep") { args.full = true; args.deep = true; }
-    else if (a === "--deep-budget") args.deepBudget = argv[++i];
-    else if (a === "--bundle") args.bundle = argv[++i];
-    else if (a === "--state") args.state = argv[++i];
-    else if (a === "--out") args.out = argv[++i];
-    else if (a === "--webhook") args.webhook = argv[++i];
-    else if (a === "--discord") args.discord = argv[++i];
-    else if (a === "--concurrency") args.concurrency = argv[++i];
-    else if (a === "--cache-ttl") args.cacheTtl = argv[++i];
-    else if (a === "--test-alert") args.testAlert = true;
-    else if (a === "--policy") args.policy = argv[++i];
-    else if (a === "--blacklist") args.blacklist = argv[++i];
-    else if (a === "--sell-gate") args.sellGate = argv[++i];
-    else if (a === "--amount") args.amount = argv[++i];
-    else if (a === "--dust") args.dust = true;
-    else if (a === "--preset") args.preset = argv[++i];
-    else if (a === "--cluster") args.cluster = argv[++i];
-    else args._.push(a);
+  const args = { _: [], human: false, lenient: false, full: false, deep: false, issues: [] };
+  if (!argv.length || argv[0].startsWith("-")) {
+    args.human = argv.includes("--human");
+    args.lenient = argv.includes("--lenient");
+    return args;
+  }
+  const command = argv[0];
+  args._.push(command);
+  if (!Object.hasOwn(COMMAND_SPECS, command)) {
+    args.human = argv.slice(1).includes("--human");
+    return args;
+  }
+  const spec = COMMAND_SPECS[command];
+  const tokens = argv.slice(1);
+  let posCount = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!tok.startsWith("--")) {
+      if (posCount < spec.maxPos) {
+        args._.push(tok);
+        posCount += 1;
+      } else {
+        args.issues.push(`unexpected positional argument "${tok}" for command "${command}"`);
+      }
+      continue;
+    }
+    if (Object.hasOwn(VALUE_FLAG_KEYS, tok)) {
+      const allowed = GLOBAL_VALUE_FLAGS.has(tok) || spec.flags.has(tok);
+      const next = tokens[i + 1];
+      if (!allowed) {
+        args.issues.push(`flag "${tok}" is not allowed for command "${command}"`);
+        if (next !== undefined && !next.startsWith("--")) i += 1;
+        continue;
+      }
+      if (next === undefined || next.startsWith("--")) {
+        args.issues.push(`flag "${tok}" requires a value`);
+        continue;
+      }
+      i += 1;
+      args[VALUE_FLAG_KEYS[tok]] = next;
+      continue;
+    }
+    if (Object.hasOwn(BOOL_FLAG_KEYS, tok)) {
+      const allowed = GLOBAL_BOOL_FLAGS.has(tok) || spec.flags.has(tok);
+      if (!allowed) {
+        args.issues.push(`flag "${tok}" is not allowed for command "${command}"`);
+        continue;
+      }
+      args[BOOL_FLAG_KEYS[tok]] = true;
+      continue;
+    }
+    args.issues.push(`unknown flag "${tok}"`);
   }
   return args;
 }
@@ -245,11 +315,24 @@ async function main(argv) {
   const cluster = args.cluster ?? "mainnet-beta";
   const started = Date.now();
 
-  const COMMANDS = ["gate", "doctor", "sellsim", "scan", "verify-bundle", "batch", "watch", "timeline"];
-  if (!COMMANDS.includes(command)) {
+  if (!command || !Object.hasOwn(COMMAND_SPECS, command)) {
     const error = new GateError("rpc_unreachable", `Unknown or missing command "${command ?? ""}". Usage: ${USAGE}`);
     emit(buildErrorObject({ command: command ?? "gate", mint: mint ?? null, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
     return 2;
+  }
+
+  if (args.issues.length) {
+    if (!args.lenient) {
+      const error = new GateError(
+        "rpc_unreachable",
+        `${args.issues.join("; ")}. Usage: ${USAGE}`,
+        "Check the command syntax and allowed flags, or pass --lenient to warn and ignore unknown/disallowed items.",
+      );
+      return errorExit({ command, mint: mint ?? null, cluster, error, started, human: args.human });
+    }
+    for (const issue of args.issues) {
+      writeCliWarning(`WARNING: ${issue} (ignored)`);
+    }
   }
 
   // Step 8 U1: verify-bundle — fully offline, no endpoint resolved.
@@ -482,11 +565,12 @@ async function main(argv) {
     let policy;
     let policySource;
     try {
+      const policyOpts = { onWarn: writeCliWarning, lenient: args.lenient };
       if (args.policy) {
-        policy = await loadPolicyFile(args.policy, { onWarn: writeCliWarning });
+        policy = await loadPolicyFile(args.policy, policyOpts);
         policySource = `file:${args.policy}`;
       } else {
-        policy = resolvePolicy({ presetName: args.preset ?? null, onWarn: writeCliWarning });
+        policy = resolvePolicy({ presetName: args.preset ?? null, ...policyOpts });
         policySource = `preset:${policy.name}`;
       }
     } catch (err) {
@@ -638,11 +722,12 @@ async function main(argv) {
   let policy;
   let policySource;
   try {
+    const policyOpts = { onWarn: writeCliWarning, lenient: args.lenient };
     if (args.policy) {
-      policy = await loadPolicyFile(args.policy, { onWarn: writeCliWarning });
+      policy = await loadPolicyFile(args.policy, policyOpts);
       policySource = `file:${args.policy}`;
     } else {
-      policy = resolvePolicy({ presetName: args.preset ?? null, onWarn: writeCliWarning });
+      policy = resolvePolicy({ presetName: args.preset ?? null, ...policyOpts });
       policySource = `preset:${policy.name}`;
     }
   } catch (err) {
