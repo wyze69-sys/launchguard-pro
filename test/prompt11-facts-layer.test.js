@@ -844,7 +844,7 @@ test('Prompt 11: exitProbe hand-computed Token-2022 transfer-fee curve sale + pr
   }
 });
 
-test('Prompt 11 regression: scoreMint output is byte-identical with new facts fields added', () => {
+test('Prompt 12 Ruling 2: scoreMint separates legacy mode (oldFacts) from float mode (extendedFacts)', () => {
   const oldFacts = {
     mintAuthorityActive: false,
     freezeAuthorityActive: false,
@@ -883,6 +883,18 @@ test('Prompt 11 regression: scoreMint output is byte-identical with new facts fi
     },
     liquidity: { status: 'detected', poolCount: 1, lpStatus: 'not-checked', venues: { raydiumAmmV4: 1 } },
   };
+  const legacyRes = scoreMint(oldFacts);
+  assert.equal(legacyRes.score, 6);
+  assert.equal(legacyRes.band, 'LOWER OBSERVED RISK');
+  assert.equal(legacyRes.gate, null);
+  assert.deepEqual(legacyRes.gatesFired, []);
+  assert.equal(legacyRes.flags.length, 1);
+  assert.equal(legacyRes.flags[0].key, 'concentration');
+  assert.equal(legacyRes.flags[0].severity, 'low');
+  assert.equal(legacyRes.flags[0].points, 6);
+  assert.equal(legacyRes.determinate, false);
+  assert.deepEqual(legacyRes.indeterminateReasons, ['exit-depth']);
+
   const extendedFacts = {
     ...oldFacts,
     holderClasses: [{ address: 'A', authority: 'B', rawBalance: '100', holderClass: 'wallet', evidence: 'verified' }],
@@ -893,5 +905,13 @@ test('Prompt 11 regression: scoreMint output is byte-identical with new facts fi
     shadowSignatures: [],
     observationSlot: 123457,
   };
-  assert.equal(JSON.stringify(scoreMint(extendedFacts)), JSON.stringify(scoreMint(oldFacts)));
+  const floatRes = scoreMint(extendedFacts);
+  assert.equal(floatRes.score, 0);
+  assert.equal(floatRes.band, 'LOWER OBSERVED RISK');
+  assert.equal(floatRes.gate, null);
+  assert.deepEqual(floatRes.gatesFired, []);
+  assert.equal(floatRes.determinate, false);
+  assert.deepEqual(floatRes.indeterminateReasons, ['concentration', 'exit-depth']);
+  assert.ok(floatRes.flags.some((f) => f.key === 'concentration-indeterminate' && f.points === 0));
+  assert.ok(floatRes.flags.some((f) => f.key === 'exit-depth-indeterminate' && f.points === 0));
 });

@@ -25,6 +25,188 @@
  * one is present (ambiguity A4: both the score and the gate verdict
  * are returned; cohort records store both).
  */
+const EXCLUSION_MIN_DEPTH_USD = 10_000;
+const EXIT_DEPTH_WEAK_THRESHOLD_USD = 800;
+
+function whaleTier(pct) {
+  if (pct === null || !Number.isFinite(pct)) return 0;
+  if (pct >= 50) return 25;
+  if (pct >= 25) return 15;
+  if (pct >= 10) return 6;
+  return 0;
+}
+
+function top10Tier(pct) {
+  if (pct === null || !Number.isFinite(pct)) return 0;
+  if (pct >= 85) return 15;
+  if (pct >= 70) return 8;
+  return 0;
+}
+
+function parseNonNegBigInt(v) {
+  return typeof v === "string" && /^\d+$/.test(v) ? BigInt(v) : null;
+}
+
+function pctOfFloat(numBig, denomBig) {
+  if (denomBig <= 0n) return 0;
+  return (Number(numBig) / Number(denomBig)) * 100;
+}
+
+function scoreFloatConcentration(facts, add) {
+  const holderClasses = facts.holderClasses;
+  const supplyRaw = parseNonNegBigInt(facts.supplyRaw);
+  let curveRaw = 0n;
+  for (const h of holderClasses) {
+    if (h && h.holderClass === "bonding-curve" && h.evidence === "verified") {
+      const bal = parseNonNegBigInt(h.rawBalance);
+      if (bal !== null) curveRaw += bal;
+    }
+  }
+
+  let creatorConflict = facts.creatorHoldings?.evidence === "conflict";
+  if (supplyRaw === null) {
+    add("concentration-indeterminate", "low", 0, "Concentration is indeterminate: mint supplyRaw is missing or invalid.");
+    return { concentrationIndeterminate: true, tailIndeterminate: false, creatorConflict };
+  }
+  const floatRaw = supplyRaw - curveRaw;
+  if (floatRaw <= 0n) {
+    add("concentration-indeterminate", "low", 0, "Concentration is indeterminate: verified bonding-curve holdings equal or exceed supply (float <= 0).");
+    return { concentrationIndeterminate: true, tailIndeterminate: false, creatorConflict };
+  }
+
+  const wcByVault = new Map();
+  if (Array.isArray(facts.withdrawalControl)) {
+    for (const wc of facts.withdrawalControl) {
+      if (wc && typeof wc.vault === "string") wcByVault.set(wc.vault, wc);
+    }
+  }
+
+  const aggMap = new Map();
+  let observedTotalRaw = 0n;
+  let excludedPoolRaw = 0n;
+  let exclusionOccurred = false;
+
+  for (let i = 0; i < holderClasses.length; i += 1) {
+    const h = holderClasses[i];
+    if (!h) continue;
+    const bal = parseNonNegBigInt(h.rawBalance) ?? 0n;
+    observedTotalRaw += bal;
+
+    if (h.holderClass === "bonding-curve" && h.evidence === "verified") {
+      continue;
+    }
+    if (h.holderClass === "pool-vault" && h.evidence === "verified") {
+      const wc = wcByVault.get(h.address);
+      const d = wc?.depth;
+      if (
+        wc?.status === "verified-locked-beyond-7d" &&
+        d &&
+        (d.kind === "constant-product" || d.kind === "bonding-curve") &&
+        d.twoSided === true &&
+        typeof d.depthUsd === "number" &&
+        Number.isFinite(d.depthUsd) &&
+        d.depthUsd >= EXCLUSION_MIN_DEPTH_USD
+      ) {
+        excludedPoolRaw += bal;
+        exclusionOccurred = true;
+        continue;
+      }
+    }
+
+    const hasAuth = typeof h.authority === "string" && h.authority.length > 0;
+    const key = hasAuth ? `auth:${h.authority}` : `addr:${h.address ?? i}`;
+    const prev = aggMap.get(key) ?? { authority: hasAuth ? h.authority : (h.address ?? null), raw: 0n, unresolved: !hasAuth };
+    prev.raw += bal;
+    aggMap.set(key, prev);
+  }
+
+  const ranked = [...aggMap.values()].sort((a, b) => (b.raw > a.raw ? 1 : b.raw < a.raw ? -1 : 0));
+  const top1Entry = ranked[0] ?? null;
+  const top1Raw = top1Entry ? top1Entry.raw : 0n;
+  const top10Raw = ranked.slice(0, 10).reduce((s, e) => s + e.raw, 0n);
+
+  const top1Pct = pctOfFloat(top1Raw, floatRaw);
+  const top10Pct = pctOfFloat(top10Raw, floatRaw);
+  const whaleObs = whaleTier(top1Pct);
+  const top10Obs = top10Tier(top10Pct);
+
+  let creatorObs = 0;
+  let creatorPct = 0;
+  let creatorMinFromTotal = 0;
+  const hasObservedCreator =
+    facts.creatorHoldings?.evidence === "observed" &&
+    typeof facts.creatorHoldings.creator === "string" &&
+    facts.creatorHoldings.creator.length > 0;
+  if (hasObservedCreator) {
+    const creatorBucket = aggMap.get(`auth:${facts.creatorHoldings.creator}`);
+    const creatorFloatRaw = creatorBucket ? creatorBucket.raw : 0n;
+    creatorPct = pctOfFloat(creatorFloatRaw, floatRaw);
+    const totalHeldPct = facts.creatorHoldings.creatorHeldPctOfSupply;
+    creatorMinFromTotal = typeof totalHeldPct === "number" && Number.isFinite(totalHeldPct) && totalHeldPct >= 5 ? 6 : 0;
+    creatorObs = Math.max(whaleTier(creatorPct), creatorMinFromTotal);
+  }
+
+  const unobservedRaw = supplyRaw > observedTotalRaw ? supplyRaw - observedTotalRaw : 0n;
+  const unobservedPct = pctOfFloat(unobservedRaw, floatRaw);
+  const whaleUpper = whaleTier(Math.min(100, top1Pct + unobservedPct));
+  const top10Upper = top10Tier(Math.min(100, top10Pct + unobservedPct));
+  const creatorUpper = hasObservedCreator
+    ? Math.max(whaleTier(Math.min(100, creatorPct + unobservedPct)), creatorMinFromTotal)
+    : 0;
+  const tailIndeterminate = whaleUpper > whaleObs || top10Upper > top10Obs || creatorUpper > creatorObs;
+
+  const points = Math.max(whaleObs, top10Obs, creatorObs);
+  if (points > 0 || exclusionOccurred) {
+    const severity = points >= 20 ? "high" : points >= 10 ? "medium" : "low";
+    let driver = "none (excluded verified pool)";
+    if (points > 0) {
+      if (hasObservedCreator && creatorObs === points) driver = "creator";
+      else if (whaleObs === points) driver = top1Entry?.unresolved ? "largest authority (unresolved)" : "largest authority";
+      else driver = "top-10 authorities";
+    }
+    const excludedPct = pctOfFloat(excludedPoolRaw, floatRaw);
+    const parts = [
+      `Float concentration (driver: ${driver}): largest authority ${top1Pct.toFixed(1)}% (whale ${whaleObs} pts), top-10 authorities ${top10Pct.toFixed(1)}% (top-10 ${top10Obs} pts)`,
+      hasObservedCreator ? `, creator ${creatorPct.toFixed(1)}% (creator ${creatorObs} pts)` : "",
+      ` of float (${pctOfFloat(floatRaw, supplyRaw).toFixed(1)}% of supply).`,
+    ];
+    if (exclusionOccurred) {
+      parts.push(` Excluded locked verified pool balance: ${excludedPct.toFixed(1)}% of float.`);
+    }
+    if (top1Entry?.unresolved) {
+      parts.push(" Largest holder authority is unresolved.");
+    }
+    if (tailIndeterminate) {
+      parts.push(` Observed points act as a floor: unobserved tail (${unobservedPct.toFixed(1)}% of float) could raise a tier.`);
+    }
+    add("concentration", severity, points, parts.join(""));
+  }
+
+  return { concentrationIndeterminate: false, tailIndeterminate, creatorConflict };
+}
+
+function scoreLegacyConcentration(topHolderPct, top10HolderPct, add) {
+  if (topHolderPct === null && top10HolderPct === null) {
+    return { concentrationIndeterminate: true };
+  }
+  const whaleObs = whaleTier(topHolderPct);
+  const top10Obs = top10Tier(top10HolderPct);
+  const points = Math.max(whaleObs, top10Obs);
+  if (points > 0) {
+    const severity = points >= 20 ? "high" : points >= 10 ? "medium" : "low";
+    const driver = whaleObs >= top10Obs ? "largest account" : "top-10 accounts";
+    const topStr = topHolderPct === null ? "unknown" : `${topHolderPct.toFixed(1)}%`;
+    const top10Str = top10HolderPct === null ? "unknown" : `${top10HolderPct.toFixed(1)}%`;
+    add(
+      "concentration",
+      severity,
+      points,
+      `Legacy concentration (driver: ${driver}): largest account ${topStr} (${whaleObs} pts), top-10 accounts ${top10Str} (${top10Obs} pts).`,
+    );
+  }
+  return { concentrationIndeterminate: false };
+}
+
 export function scoreMint(facts) {
   const flags = [];
   const gatesFired = [];
@@ -54,6 +236,7 @@ export function scoreMint(facts) {
     typeof facts.holderCount === "number" && Number.isInteger(facts.holderCount) && facts.holderCount >= 0
       ? facts.holderCount
       : null;
+  void holderCount;
 
   if (mintAuthorityActive === true) {
     // §10.2 Class 1 hard gate: +30 points REMOVED. Mechanically
@@ -74,50 +257,29 @@ export function scoreMint(facts) {
     add("freeze-authority-unknown", "low", 0, "Freeze authority status could not be read. Informational only: unknown is not scored; the gap is carried by the data-confidence indicator.");
   }
 
-  // Wording (LG-F13): these shares are about token ACCOUNTS, not owners —
-  // one owner can control many accounts, and the largest account is often
-  // a pool vault or exchange wallet.
-  if (topHolderPct !== null) {
-    if (topHolderPct >= 50) add("whale-50", "high", 25, `Largest token account holds ${topHolderPct.toFixed(1)}% of supply.`);
-    else if (topHolderPct >= 25) add("whale-25", "medium", 15, `Largest token account holds ${topHolderPct.toFixed(1)}% of supply.`);
-    else if (topHolderPct >= 10) add("whale-10", "low", 6, `Largest token account holds ${topHolderPct.toFixed(1)}% of supply.`);
-  }
+  const isFloatMode = Array.isArray(facts.holderClasses);
+  const concStatus = isFloatMode
+    ? scoreFloatConcentration(facts, add)
+    : { ...scoreLegacyConcentration(topHolderPct, top10HolderPct, add), tailIndeterminate: false, creatorConflict: false };
 
-  if (top10HolderPct !== null) {
-    if (top10HolderPct >= 90) add("concentration-90", "high", 15, `Top 10 token accounts hold ${top10HolderPct.toFixed(1)}% of supply.`);
-    // Calibration V4, rule 1 — graduated tier (round-3 finding F3): the
-    // old 70/90 steps made a 2.9-point top-10 difference (87.6% vs 90.5%)
-    // swing 7 score points and dropped a real rug under the warned line.
-    // The 85% tier earns the same +15 as the 90% tier: at 85% the top 10
-    // already hold nearly everything that matters.
-    else if (top10HolderPct >= 85) add("concentration-85", "high", 15, `Top 10 token accounts hold ${top10HolderPct.toFixed(1)}% of supply.`);
-    else if (top10HolderPct >= 70) add("concentration-70", "medium", 8, `Top 10 token accounts hold ${top10HolderPct.toFixed(1)}% of supply.`);
-  }
-
-  // Calibration V3, rule 1 — compound concentration: when BOTH the
-  // whale-50 and concentration-90 rules fire, one account can already
-  // move the market alone AND the top 10 hold nearly everything, so
-  // there is no distributed holder base left to absorb it: +20.
-  if (flags.some((f) => f.key === "whale-50") && flags.some((f) => f.key === "concentration-90")) {
-    add("compound-concentration", "high", 20, "Compound concentration: the largest token account holds at least 50% of supply and the top 10 hold at least 90% — one account can move the market alone and there is no distributed holder base left to absorb it.");
-  }
-
-  // Calibration V4, rule 2 — spread concentration (round-3 finding F2):
-  // when concentration-90 fires WITHOUT whale-50 but WITH whale-25, the
-  // supply is still controlled by a handful of accounts — it is just
-  // spread across them instead of sitting in one. That is the insider
-  // shape (a >=25% largest account on top of a >=90% top 10): there is
-  // no distributed holder base, so the score floors at 60 (HIGH RISK),
-  // mirroring the compound rule it parallels. The floor is carried by
-  // this score-explaining flag holding the difference, so flag points
-  // still sum to the score; additional flags still add on top.
-  if (
-    score < 60 &&
-    flags.some((f) => f.key === "concentration-90") &&
-    flags.some((f) => f.key === "whale-25") &&
-    !flags.some((f) => f.key === "whale-50")
-  ) {
-    add("spread-concentration", "high", 60 - score, "Spread concentration: the top 10 token accounts hold at least 90% of supply and the largest holds at least 25%, spread across accounts rather than in one — a small group still controls the supply and there is no distributed holder base, so the score is at least 60.");
+  // Exit-depth component (both modes).
+  let exitIndeterminate = false;
+  if (facts.exitProbe && facts.exitProbe.complete === true && typeof facts.exitProbe.netOutUsd === "number" && Number.isFinite(facts.exitProbe.netOutUsd)) {
+    if (facts.exitProbe.netOutUsd < EXIT_DEPTH_WEAK_THRESHOLD_USD) {
+      add(
+        "exit-depth-weak",
+        "medium",
+        10,
+        `Verified $1,000 exit returns $${facts.exitProbe.netOutUsd.toFixed(2)} net (below $${EXIT_DEPTH_WEAK_THRESHOLD_USD} threshold).`,
+      );
+    }
+  } else {
+    exitIndeterminate = true;
+    const skipLegacyFlag = !isFloatMode && facts.exitProbe == null;
+    if (!skipLegacyFlag) {
+      const reason = facts.exitProbe?.reason ?? "exit probe unavailable or incomplete";
+      add("exit-depth-indeterminate", "low", 0, `Exit depth could not be completely verified (${reason}). Informational only (0 points).`);
+    }
   }
 
   // §10.2 Class 3 — raw holder count DEMOTED to a fact only. The free
@@ -276,6 +438,15 @@ export function scoreMint(facts) {
     );
   }
 
+  const indeterminateReasons = [];
+  if (concStatus.concentrationIndeterminate) indeterminateReasons.push("concentration");
+  if (concStatus.tailIndeterminate) indeterminateReasons.push("concentration-tail");
+  if (concStatus.creatorConflict) indeterminateReasons.push("creator");
+  if (exitIndeterminate) indeterminateReasons.push("exit-depth");
+  if (mintAuthorityActive === null || freezeAuthorityActive === null) indeterminateReasons.push("authority");
+  if (flags.some((f) => f.key === "extensions-unknown")) indeterminateReasons.push("extensions");
+  const determinate = indeterminateReasons.length === 0;
+
   score = Math.max(0, Math.min(100, score));
   // Delta C-33: the low band is LOWER OBSERVED RISK — the score reports
   // what was observed on-chain, not a guarantee of safety.
@@ -283,7 +454,7 @@ export function scoreMint(facts) {
   // §10.2 Class 1 + ambiguity A4: the gate verdict is returned ALONGSIDE
   // the numeric score computed from the remaining weighted rules.
   const gate = gatesFired.length > 0 ? "BLOCK" : null;
-  return { score, band, flags, gate, gatesFired };
+  return { score, band, flags, gate, gatesFired, determinate, indeterminateReasons };
 }
 
 /** One-line human summary used in the UI and in the on-chain memo. */

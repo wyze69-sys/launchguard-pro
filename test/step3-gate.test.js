@@ -33,7 +33,26 @@ const baseFacts = {
   liquidity: { status: "detected" },
 };
 const gatedFacts = { ...baseFacts, mintAuthorityActive: true }; // A6: gate fires, score stays 0
-const highFacts = { ...baseFacts, topHolderPct: 50, top10HolderPct: 90 }; // 25+15+20 = 60, HIGH RISK, no gate
+const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const highFacts = {
+  ...baseFacts,
+  topHolderPct: 50,
+  top10HolderPct: 90,
+  programId: TOKEN_2022,
+  extensions: {
+    hasPermanentDelegate: false,
+    defaultFrozen: false,
+    nonTransferable: false,
+    transfersPaused: false,
+    hasTransferFee: true,
+    effectiveFeeBasisPoints: 5000,
+    effectiveFeeRateBps: 5000,
+    scheduledFeeBasisPoints: null,
+    scheduledFeeEpoch: null,
+    transferFeeConfigAuthority: null,
+    hasTransferHook: false,
+  },
+}; // 25 (concentration) + 35 (50% transfer fee) = 60, HIGH RISK, no gate
 
 const decide = (facts, presetName, blacklisted = false) =>
   evaluateVerdict({ result: scoreMint(facts), policy: resolvePolicy({ presetName }), blacklisted }).decision;

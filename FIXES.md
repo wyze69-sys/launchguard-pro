@@ -480,3 +480,48 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - Because no shipped pool decoder exposes a fee rate, every pool route in `exitProbe.routesChecked` is emitted with `disposition: "unsupported"` and `reason: "fee-rate-unavailable"` (pool route probing is deferred to a future enhancement; graduated tokens without a live curve report `complete: false`).
 - **Pre-fix Failing-First Run (`node --test test/prompt11-facts-layer.test.js` at `17d3346`):** 6 failed, 1 passed (`scoreMint` old-vs-extended regression passed; all 6 live `fetchMintFacts` feature tests failed as expected before implementation).
 - **Measurement (`scripts/prompt11-measure.mjs`):** `PENDING-RPC` — committed script compares pre-Prompt-11 baseline vs new `fetchMintFacts` on >=20 fresh mints (`LAUNCHGUARD_RPC_MAINNET`); intentionally not executed against public mainnet RPC due to `429` throttling on `getTokenLargestAccounts`.
+
+---
+
+### Prompt 12 — Scoring Layer: Float-Adjusted Concentration, Creator Component, Exit-Depth Points (`risk.js` + Part A)
+
+- **Edited File SHA-256 Transitions (from `2e73924`):**
+  - `src/lib/risk.js`:
+    - Before: `c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647`
+    - After: `0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648`
+  - `src/lib/chain/custody.js`:
+    - Before: `55bd624db31dab58292f1f1c756a5d3430c35a0531f22070ec52ca5aea284eb0`
+    - After: `ba4764f92cbd758c21f454f6fe02c53c2894a7b79e6ff18f9f0e0ca2c43da381`
+  - `src/lib/solana.js` (Part A `supplyRaw` one-line addition only):
+    - Before: `1762d258056d8447c73e4cded70ef13fe9c904a9d6a309b7ad461ded836e8f41`
+    - After: `60f8ce9774e9ef771960ac65e6492abe1b4c12a4a796afc10414054205b33b7e`
+- **Untouched Protected Files Confirmed:**
+  - `src/lib/report.js`: `0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262`
+  - `src/lib/config.js`: `330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1`
+  - `src/lib/memo.js`: `28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880`
+  - `FREEZE.md`: `8f650175208d750aff23d66694742505e4f83cb9e39398c821aebaa9567f086c`
+  - `cohort/scores.jsonl`: `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`
+  - `cohort/state.json`: `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`
+- **Known Follow-up Gap (`batchfetch.js` Custody Port & Freeze Deferral):**
+  - `src/lib/chain/batchfetch.js` (`fetchGateFacts` / `fetchDeepFacts`) does NOT yet produce the Prompt 11/12 custody fields (`holderClasses`, `authorityBalances`, `creatorHoldings`, `exitProbe`, `withdrawalControl`, `shadowSignatures`, `observationSlot`, `supplyRaw`), so CLI batch/gate/scan/watch paths running through `batchfetch.js` score in **legacy mode** until a follow-up prompt ports custody there. The manager re-freeze of `risk.js` and the cohort study wait for that `batchfetch.js` port.
+  - Expected post-edit frozen-hash refusals (protected files untouched): `cohort-tools/run-cohort.mjs`, `cohort-tools/label.mjs`, and `cohort-tools/test-label.mjs` (`test-label.mjs` executes `runLabel()` which verifies `FROZEN_RISK_SHA256`, failing with `FROZEN CORE HASH MISMATCH: got 0ee0215c..., expected c0bcc52e...`); `cohort-tools/test.mjs` does not hash-check and continues to pass.
+- **Corrected Existing Test Pins (Prompt 12b Rulings 1, 2, 4–6):**
+  1. `test/step2-parity.test.js:88` (`parity: classic Token-program mint` & `parity: Token-2022 mint with a transfer-fee schedule`, **TEMPORARY CORRECTION** — Ruling 1):
+     - Old expectation: `assert.deepEqual(scoreMint(batchedFacts), scoreMint(frozenFacts))` (assumed both produced legacy-only fields).
+     - New expectation: added `legacyProjection(frozenFacts)` stripping Prompt 11/12 custody fields (`holderClasses`, `authorityBalances`, `creatorHoldings`, `exitProbe`, `withdrawalControl`, `shadowSignatures`, `observationSlot`, `supplyRaw`), asserting `scoreMint(batchedFacts)` equals `scoreMint(legacyProjection(frozenFacts))` while also verifying `scoreMint(frozenFacts)` scores numerically in float mode. **Restore condition:** MUST be restored to full `assert.deepEqual(scoreMint(batchedFacts), scoreMint(frozenFacts))` when `batchfetch.js` ports Prompt 11 custody fields.
+  2. `test/prompt11-facts-layer.test.js:847` (`Prompt 11 regression: scoreMint output is byte-identical with new facts fields added` -> renamed `Prompt 12 Ruling 2: scoreMint separates legacy mode (oldFacts) from float mode (extendedFacts)`, **SUPERSEDED INTERIM PIN** — Ruling 2):
+     - Old expectation: `scoreMint(extendedFacts)` byte-identical to `scoreMint(oldFacts)`.
+     - New expectation: two-part field-by-field assertion verifying `scoreMint(oldFacts)` yields legacy `score: 6`, single `'concentration'` flag (`low`, `6`), `determinate: false`, `indeterminateReasons: ['exit-depth']`; and `scoreMint(extendedFacts)` yields float `score: 0`, `'concentration-indeterminate'` + `'exit-depth-indeterminate'`, `determinate: false`, `indeterminateReasons: ['concentration', 'exit-depth']`.
+  3. `test/step3-gate.test.js:36,45,80,215,218` (`preset matrix: non-gated HIGH mint`, `strict: non-gated HIGH band BLOCKs`, `F-A1 regression: signal-top verdict line` — Ruling 4):
+     - Old expectation: `highFacts = { ...baseFacts, topHolderPct: 50, top10HolderPct: 90 }` reached `score = 60` (`HIGH RISK`) via `25 + 15 + 20 (compound-concentration)`.
+     - New expectation: rebuilt `highFacts` with `concentration` (`25` pts) + `50%` Token-2022 `transfer-fee` (`35` pts, `transferFeeConfigAuthority: null`, no gate extensions) reaching `score = 60` (`HIGH RISK`, `gate: null`); all test assertions unchanged.
+  4. `test/audit-e2-cli-strict.test.js:321` (`E2 Decision 2: {name:'strict'} / {preset:'balanced',name:'strict'}` — Ruling 5):
+     - Old expectation: `HIGH_SCORE_MINT` stubbed with classic mint + `50%/40%` holders reached `score = 60` (`HIGH RISK`) via `25 + 15 + 20 (compound-concentration)`.
+     - New expectation: `HIGH_SCORE_MINT` stubbed with Token-2022 `50%` `transferFeeConfig` (`5000` bps, zero fee authority) + `50%/40%` holders reaching `score = 60` (`HIGH RISK`, `gate: null`); all Decision 2 assertions unchanged.
+  5. `test/audit-e2-cli-strict.test.js:489` (`E2 case 16: Golden valid-input matrix` `GOLDENS` for `gate_basic`, `gate_preset_bl`, `gate_policy_sell`, `gate_cluster`, `scan_bundle`, `scan_deep`, `scan_deep_bundle`, `verify_bundle`, `batch_default`, `batch_opts`, `batch_preset`, `timeline_out`, `batch_stdin`, `batch_omit`, `timeline_default_state` — Ruling 6):
+     - Old expectation: `MINT_CLASSIC` (`40%` top1, `80%` top10) scored `23` with flags `whale-25` (15) + `concentration-70` (8) (and `verify_bundle.recomputedScore: 23`).
+     - New expectation: `MINT_CLASSIC` in legacy mode scores `15` with single flag `concentration` (15) and `recomputedScore: 15`.
+  6. `test/audit-e3-proscore-unavailable.test.js:250,280` (`E3: CLI scan --deep preserves stdout keys` — Ruling 6):
+     - Old expectation: `assert.equal(out.score, 23)` on `MINT_CLASSIC`.
+     - New expectation: `assert.equal(out.score, 15)` on `MINT_CLASSIC`.
+- **Pre-fix Failing-First Run (`node --test test/prompt12-scoring.test.js` on `2e73924`):** 8 failed, 1 passed (`Test 7` gates/fee tiers passed; 8 new Part A + Part B tests failed as expected).
