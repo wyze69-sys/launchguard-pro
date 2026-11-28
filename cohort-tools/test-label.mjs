@@ -204,4 +204,35 @@ for (const l of labels) {
   assertInputsUnchanged(dir, before);
 }
 
+// ---------- #8 claim 1: unamended window-2 records fall back to frozen dexscreener_ref ----------
+{
+  const w2Records = [
+    rec("M_V2GOV", AGED), // amended: frozen says excluded:true, amendment overrides to excluded:false price 2.0
+    rec("W2_READABLE", AGED, { label_excluded: false, dexscreener_ref: { price_usd: 1.0, liquidity_usd: 5000 } }),
+    rec("W2_EXCL", AGED, { label_excluded: true, dexscreener_ref: { price_usd: null, liquidity_usd: null } }),
+    rec("W2_ZERO", AGED, { label_excluded: false, dexscreener_ref: { price_usd: 0, liquidity_usd: null } }),
+  ];
+  const w2Amendments = [
+    amend("M_V2GOV", { version: 2, excluded: false, price: 2.0, amended_at: "2026-11-27T14:56:44.000Z" }),
+  ];
+  const w2Dir = buildCohort("w2-fallback", w2Records, w2Amendments);
+  const w2Fetcher = async (mint) => {
+    if (mint === "W2_READABLE") return [{ priceUsd: "0.02", liquidity: { usd: 200 }, pairAddress: "W2P", dexId: "raydium" }];
+    if (mint === "M_V2GOV") return DAY7.M_V2GOV;
+    throw new Error(`unexpected fetch for ${mint}`);
+  };
+  const res = await runLabel({ cohortDir: w2Dir, fetcher: w2Fetcher, nowMs: NOW, paceMs: 0, log: silent });
+  assert.equal(res.plan.amendmentExcluded, 2); // W2_EXCL + W2_ZERO
+  assert.equal(res.plan.due, 2); // M_V2GOV + W2_READABLE
+  assert.equal(res.labelled.length, 2);
+  const w2Label = res.labelled.find((l) => l.mint === "W2_READABLE");
+  assert.equal(w2Label.outcome, "went-bad");
+  assert.equal(w2Label.leg, "price");
+  assert.equal(w2Label.amendment_version_used, null);
+  assert.equal(w2Label.reference_price_usd, 1.0);
+  const govLabel = res.labelled.find((l) => l.mint === "M_V2GOV");
+  assert.equal(govLabel.amendment_version_used, 2);
+  assert.equal(govLabel.reference_price_usd, 2.0);
+}
+
 console.log("label-tools tests: all assertions passed");

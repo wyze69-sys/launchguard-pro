@@ -87,12 +87,16 @@ export function governingAmendments(amendments) {
   return byMint;
 }
 
-/** Is this record amendment-excluded under its governing amendment? */
+/** Is this record amendment-excluded under its governing amendment (or frozen fields if unamended)? */
 export function isAmendmentExcluded(rec, gov) {
   const g = gov.get(rec.mint);
-  if (!g) return true; // no governing amendment -> no corrected reference governs; never label on superseded fields
-  if (g.amendment.label_excluded_corrected === true) return true;
-  const refPrice = g.amendment.dexscreener_ref_corrected?.price_usd;
+  if (g) {
+    if (g.amendment.label_excluded_corrected === true) return true;
+    const refPrice = g.amendment.dexscreener_ref_corrected?.price_usd;
+    return !(typeof refPrice === "number" && Number.isFinite(refPrice) && refPrice > 0);
+  }
+  if (rec.label_excluded === true) return true;
+  const refPrice = rec.dexscreener_ref?.price_usd;
   return !(typeof refPrice === "number" && Number.isFinite(refPrice) && refPrice > 0);
 }
 
@@ -204,7 +208,7 @@ export async function runLabel({ cohortDir, dryRun = false, fetcher = fetchDexSc
   let first = true;
   for (const rec of plan.dueRecords) {
     const g = pf.gov.get(rec.mint);
-    const ref = g.amendment.dexscreener_ref_corrected;
+    const ref = g ? g.amendment.dexscreener_ref_corrected : rec.dexscreener_ref;
     let raw;
     try {
       if (!first && paceMs > 0) await sleep(paceMs);
@@ -231,7 +235,7 @@ export async function runLabel({ cohortDir, dryRun = false, fetcher = fetchDexSc
       labelled_at: new Date(nowMs).toISOString(),
       outcome: r.outcome,
       leg: r.leg,
-      amendment_version_used: g.version,
+      amendment_version_used: g ? g.version : null,
       reference_price_usd: ref?.price_usd ?? null,
       reference_liquidity_usd: ref?.liquidity_usd ?? null,
       day7_price_usd: day7.readable ? day7.priceUsd : null,
