@@ -419,3 +419,34 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
 - **Post-fix result & Windows totals:**
   - `node --test "test/*.test.js"`: **543 tests, 543 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Prompt 10 — A-10: Core Report Coverage Receipt Wording (`report.js` Re-freeze)
+
+- **Authorization & Hash Transition (`src/lib/report.js` only, wording only):**
+  - Owner-approved re-freeze of `src/lib/report.js` recorded in `FREEZE.md` (`## Re-freeze amendment — A-10 (2026-11-28)`).
+  - Old `src/lib/report.js` SHA-256: `c21165fd17ac8e5fa286c851c91feb8b3f9b9fbe87d3ad877fe4303d8d735c20`
+  - New `src/lib/report.js` SHA-256: `0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262`
+- **Changed in `src/lib/report.js` (`buildCoverageReceipt`):**
+  - JSDoc sentence:
+    - Before: `The not-checked list always names the Pro-only checks (LP lock/burn, owner clusters, deployer history) so a free report never implies coverage it does not have.`
+    - After: `The not-covered list always names the checks handled outside this core report (LP lock/burn, owner clusters, deployer history) so the core report never implies coverage it does not have.`
+  - Three `notChecked.push(...)` strings:
+    1. LP lock/burn:
+       - Before: `"Whether liquidity pool (LP) tokens are locked or burned: not checked in this free version (Pro)."`
+       - After: `"Whether liquidity pool (LP) tokens are locked or burned: not covered by this core report; Pro LP evidence, when supplied, is reported separately."`
+    2. Owner clusters:
+       - Before: `"Whether several holder accounts belong to the same owner (owner clusters): not checked in this free version (Pro)."`
+       - After: `"Whether several holder accounts belong to the same owner (owner clusters): not covered by this core report; Pro deep evidence, when supplied, is reported separately."`
+    3. Deployer history:
+       - Before: `"The token deployer's history with other tokens: not checked in this free version (Pro)."`
+       - After: `"The token deployer's history with other tokens: not covered by this core report; Pro deep evidence, when supplied, is reported separately."`
+- **Authorized Golden Pin Updates (`test/audit-e2-cli-strict.test.js`, 9 occurrences across `scan_bundle`, `scan_deep`, `scan_deep_bundle`):**
+  - Updated ONLY the embedded `coverage.notChecked` strings in lines 65, 69, 73 from the `"not checked in this free version (Pro)."` before strings above to the three new `"not covered by this core report; Pro ..."` strings above (score, band, flags, confidence, digest placeholders, and all other bytes unchanged).
+- **Verification Evidence:**
+  - Pre-fix focused test (`node --test test/step10-a10-coverage.test.js` at `47471f1`): 0 passed, 1 failed (`deepStrictEqual` mismatch on old `"not checked in this free version (Pro)."` strings).
+  - Post-fix focused test (`node --test test/step10-a10-coverage.test.js`): **1 test, 1 pass, 0 fail**.
+  - Full Windows suite (`node --test "test/*.test.js"`): **544 tests, 544 pass, 0 fail, 0 skipped**.
+  - Cohort suites (`node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`): all assertions passed.
+  - Integrity check: `risk.js`, `solana.js`, `config.js`, `memo.js`, `cohort/scores.jsonl` (`63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`), and `cohort/state.json` (`e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`) are all byte-identical.

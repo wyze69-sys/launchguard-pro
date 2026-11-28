@@ -68,12 +68,28 @@ spec text, and recorded here per the freeze instructions.
 ```
 330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1  src/lib/config.js
 28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880  src/lib/memo.js
-c21165fd17ac8e5fa286c851c91feb8b3f9b9fbe87d3ad877fe4303d8d735c20  src/lib/report.js
+0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262  src/lib/report.js
 c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647  src/lib/risk.js
 31c497787441ab5f2ad5db87fb01ecf9c3b0116a8b9e1cd602ae3862df2e9900  src/lib/solana.js
 ```
 
-All files except `risk.js` are byte-identical to their free v0.4.6 sources
-(their hashes above equal the free repo's). Free-repo integrity re-verified
+All frozen files except `risk.js` and `report.js` remain byte-identical to their free v0.4.6 sources
+(their hashes above equal the free repo's); `report.js` differs only by the A-10 wording amendment below. Free-repo integrity re-verified
 after the build: free `risk.js` still hashes to
 `05ed41fb2c67afc39207ecb4cbb8a1deba35a092a7f6f9732453c08f88c60631`.
+
+## Re-freeze amendment — A-10 (2026-11-28)
+
+- **Authorization:** Owner (Wyze) approved on 2026-11-28 to re-freeze `src/lib/report.js` only, for wording only.
+- **Old `src/lib/report.js` SHA-256:** `c21165fd17ac8e5fa286c851c91feb8b3f9b9fbe87d3ad877fe4303d8d735c20`
+- **New `src/lib/report.js` SHA-256:** `0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262`
+- **Scope:** JSDoc sentence on `buildCoverageReceipt` plus the three trailing `notChecked.push(...)` coverage-receipt strings only.
+- **Unchanged semantics:** No scoring, gate, flag, confidence, canonicalization, or digest-algorithm change.
+- **Expected consequence:** Report SHA-256 digests can change for identical facts because the `coverage.notChecked` text lives inside the canonicalized report object; `score`, `band`, `gate`, `gates_fired`, `flags`, and `confidence` do not change.
+- **Verification evidence:**
+  - Pre-fix focused test (`node --test test/step10-a10-coverage.test.js` at `47471f1`): 0 passed, 1 failed (`deepStrictEqual` on old `"not checked in this free version (Pro)."` lines).
+  - Post-fix focused test (`node --test test/step10-a10-coverage.test.js`): 1 passed, 0 failed.
+  - Full Windows suite (`node --test "test/*.test.js"`): **544 tests, 544 pass, 0 fail, 0 skipped**.
+  - Cohort suites (`node cohort-tools/test.mjs`, `node cohort-tools/test-label.mjs`): all assertions passed.
+  - Other four frozen files unchanged (`config.js` `330803ed...`, `memo.js` `28e87da7...`, `risk.js` `c0bcc52e...`, `solana.js` `31c49778...`).
+  - Cohort hashes unchanged: `cohort/scores.jsonl` = `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`, `cohort/state.json` = `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`.

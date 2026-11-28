@@ -143,9 +143,9 @@ export function assessConfidence(facts) {
 /**
  * The trust receipt: in buyer-readable plain language, what this scan
  * actually checked and what it did not check, derived only from facts
- * already present. The not-checked list always names the Pro-only
- * checks (LP lock/burn, owner clusters, deployer history) so a free
- * report never implies coverage it does not have.
+ * already present. The not-covered list always names the checks handled
+ * outside this core report (LP lock/burn, owner clusters, deployer
+ * history) so the core report never implies coverage it does not have.
  * @param {object} facts the same facts object scoreMint() consumes
  * @returns {{checked: string[], notChecked: string[]}}
  */
@@ -187,9 +187,9 @@ export function buildCoverageReceipt(facts) {
   } else {
     notChecked.push("Liquidity pools: the check did not produce a result in this scan.");
   }
-  notChecked.push("Whether liquidity pool (LP) tokens are locked or burned: not checked in this free version (Pro).");
-  notChecked.push("Whether several holder accounts belong to the same owner (owner clusters): not checked in this free version (Pro).");
-  notChecked.push("The token deployer's history with other tokens: not checked in this free version (Pro).");
+  notChecked.push("Whether liquidity pool (LP) tokens are locked or burned: not covered by this core report; Pro LP evidence, when supplied, is reported separately.");
+  notChecked.push("Whether several holder accounts belong to the same owner (owner clusters): not covered by this core report; Pro deep evidence, when supplied, is reported separately.");
+  notChecked.push("The token deployer's history with other tokens: not covered by this core report; Pro deep evidence, when supplied, is reported separately.");
   return { checked, notChecked };
 }
 
