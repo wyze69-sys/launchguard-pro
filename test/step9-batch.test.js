@@ -4,10 +4,18 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createStubTransport, makeResponder, MINT_CLASSIC, MINT_2022 } from "./step2-stub.js";
 import { RpcError } from "../src/lib/chain/batchfetch.js";
-import { runBatch } from "../src/lib/ops/batch.js";
+import { DEFAULT_CONCURRENCY, runBatch } from "../src/lib/ops/batch.js";
+import { base58Encode } from "../src/lib/memo.js";
 
 const NONEXISTENT = "11111111111111111111111111111111"; // valid 32-byte address, no account in the stub
 const INVALID = "abc"; // base58-decodes to fewer than 32 bytes
@@ -139,4 +147,89 @@ test("batch: bad input shape throws TypeError (CLI maps to exit 2)", async () =>
   const transport = createStubTransport(makeResponder());
   await assert.rejects(() => runBatch("not-an-array", batchOpts(transport)), TypeError);
   await assert.rejects(() => runBatch([42], batchOpts(transport)), TypeError);
+});
+
+test("E4: batch default concurrency is 2 when omitted and explicit --concurrency 4 overrides to 4", async () => {
+  const mints = Array.from({ length: 6 }, (_, i) => base58Encode(Buffer.alloc(32, 0x80 + i)));
+  const mintSet = new Set(mints);
+  const execFileAsync = promisify(execFile);
+  const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.js");
+  const baseRespond = makeResponder();
+
+  const measureTransportConcurrency = async (extraOpts = {}) => {
+    let activeScans = 0;
+    let maxScans = 0;
+    const delayed = {
+      async call(method, params) {
+        const track =
+          method === "getMultipleAccounts" &&
+          params?.[1]?.encoding === "jsonParsed" &&
+          Array.isArray(params?.[0]) &&
+          mintSet.has(params[0][0]);
+        if (track) {
+          activeScans += 1;
+          maxScans = Math.max(maxScans, activeScans);
+        }
+        try {
+          await new Promise((r) => setTimeout(r, 40));
+          return await baseRespond(method, params);
+        } finally {
+          if (track) activeScans -= 1;
+        }
+      },
+    };
+    const res = await runBatch(mints, batchOpts(delayed, { cacheTtlMs: 0, ...extraOpts }));
+    assert.equal(res.rows.length, mints.length);
+    return maxScans;
+  };
+
+  assert.equal(await measureTransportConcurrency(), 2, "runBatch default concurrency must be 2");
+  assert.equal(await measureTransportConcurrency({ concurrency: 4 }), 4, "runBatch explicit concurrency 4 must remain 4");
+
+  let activeCliScans = 0;
+  let maxCliScans = 0;
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", async () => {
+      const { method, params } = JSON.parse(body);
+      const track =
+        method === "getMultipleAccounts" &&
+        params?.[1]?.encoding === "jsonParsed" &&
+        Array.isArray(params?.[0]) &&
+        mintSet.has(params[0][0]);
+      if (track) {
+        activeCliScans += 1;
+        maxCliScans = Math.max(maxCliScans, activeCliScans);
+      }
+      try {
+        await new Promise((r) => setTimeout(r, 40));
+        const result = await baseRespond(method, params);
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
+      } finally {
+        if (track) activeCliScans -= 1;
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const dir = await mkdtemp(join(tmpdir(), "lg-e4-conc-"));
+  try {
+    const endpoint = `http://127.0.0.1:${server.address().port}`;
+    const mintsFile = join(dir, "mints.txt");
+    await writeFile(mintsFile, mints.join("\n") + "\n");
+    const env = { ...process.env, LAUNCHGUARD_RPC_MAINNET: endpoint };
+
+    maxCliScans = 0;
+    await execFileAsync(process.execPath, [CLI, "batch", mintsFile, "--cache-ttl", "0"], { env });
+    assert.equal(maxCliScans, 2, "CLI batch without --concurrency must run 2 scans in flight");
+
+    maxCliScans = 0;
+    await execFileAsync(process.execPath, [CLI, "batch", mintsFile, "--concurrency", "4", "--cache-ttl", "0"], { env });
+    assert.equal(maxCliScans, 4, "CLI batch with explicit --concurrency 4 must run 4 scans in flight");
+    assert.equal(DEFAULT_CONCURRENCY, 2);
+  } finally {
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -6,7 +6,7 @@
 // for a list of mints. There is no second scan implementation here:
 // this module adds only orchestration around runGate:
 //
-//   - a concurrency limiter (default 4 scans in flight),
+//   - a concurrency limiter (default 2 scans in flight),
 //   - exponential backoff + jitter when a scan comes back
 //     `rate_limited` (the house 429 pattern, extended per §1(e)),
 //   - a short-TTL fact cache (default 60 s, §10.3): a repeat mint
@@ -27,7 +27,7 @@
 //
 // CLI surface (wired by a later integration step; documented in
 // validation/step9-watch-batch.md):
-//   launchguard-pro batch [mints.txt] [--concurrency 4]
+//   launchguard-pro batch [mints.txt] [--concurrency 2]
 //     [--cache-ttl <seconds>] [--policy <file>] [--preset <name>]
 //   Exit codes: 0 = batch completed (per-mint errors are rows),
 //   2 = batch-level error (public_rpc_refused / bad input).
@@ -42,7 +42,7 @@ import {
 } from "../scoring/gate.js";
 import { fetchGateFacts } from "../chain/batchfetch.js";
 
-export const DEFAULT_CONCURRENCY = 4;
+export const DEFAULT_CONCURRENCY = 2;
 export const DEFAULT_CACHE_TTL_MS = 60_000;
 export const DEFAULT_MAX_RETRIES = 3;
 export const DEFAULT_BACKOFF_BASE_MS = 500;
@@ -122,7 +122,7 @@ export async function scanMintWithBackoff(mint, ctx) {
  * @param {object} [options.policy] resolved policy (gate.js resolvePolicy)
  * @param {string} [options.policySource]
  * @param {Set<string>} [options.blacklist]
- * @param {number} [options.concurrency=4] max scans in flight
+ * @param {number} [options.concurrency=2] max scans in flight
  * @param {number} [options.cacheTtlMs=60000] short-TTL cache window; 0 disables
  * @param {Map} [options.cache] caller-owned TTL cache (mint -> {output, storedAtMs});
  *        a fresh Map is used when omitted

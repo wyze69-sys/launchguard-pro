@@ -243,3 +243,24 @@ Stopped before implementation per the escalation rule (two spec-vs-code/test con
   - `node --test test/audit-e3-proscore-unavailable.test.js`: 4 passed, 0 failed.
   - `node --test "test/*.test.js"`: **513 tests, 513 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Part E4 — Default Batch Concurrency Reduced From 4 to 2
+
+- **Measured evidence (Muse VM, 2026-11-28, Helius proxy, 12 real mints: BONK, WIF, 10 cohort mints; 168 RPC calls/run):**
+
+  | Setting | Rep 1 | Rep 2 | Outcome |
+  |---|---|---|---|
+  | `--concurrency 4` (previous default) | 2 ok / 10 timeouts | 1 ok / 11 timeouts | Fails bar |
+  | `--concurrency 1` | 12/12 ok, 0 timeouts (38.6 s) | 12/12 ok, 0 timeouts (42.3 s) | Passes, slower |
+  | `--concurrency 2` | 12/12 ok, 0 timeouts (37.1 s) | 12/12 ok, 0 timeouts (33.7 s) | Meets bar (adopted) |
+
+- **Changed:**
+  - `src/lib/ops/batch.js` — changed `DEFAULT_CONCURRENCY` from `4` to `2` and updated the module header (`default 2 scans in flight`, `[--concurrency 2]`) and `runBatch` JSDoc (`options.concurrency=2`). Explicit `--concurrency` / `options.concurrency` values and batch JSON output shape remain unchanged (`src/cli.js` usage already documents generic `[--concurrency N]`).
+- **Pre-fix failure evidence (`node --test test/step9-batch.test.js` at `e982231`):**
+  - 9 tests: 8 passed, 1 failed — `E4: batch default concurrency is 2 when omitted and explicit --concurrency 4 overrides to 4` failed with `AssertionError: runBatch default concurrency must be 2 (4 !== 2)`.
+- **Post-fix result & Windows totals:**
+  - `test/step9-batch.test.js` (`E4` test): verified `runBatch()` without `concurrency` and CLI `batch <file> --cache-ttl 0` run 2 scans in flight, while explicit `concurrency: 4` and `--concurrency 4` run 4 scans in flight (`DEFAULT_CONCURRENCY === 2`).
+  - `node --test "test/*.test.js"`: **514 tests, 514 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
