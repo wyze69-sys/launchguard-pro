@@ -294,7 +294,9 @@ export const PROGRAM_OWNERS = new Set([
   PUMP_PROGRAM_ID,
   "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", // ATA program
   "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8", // Raydium AMM v4
+  "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1", // Raydium AMM v4 authority PDA
   "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C", // Raydium CPMM
+  "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL", // Raydium CPMM authority PDA
   "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA", // PumpSwap
   "LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn", // Jupiter Lock
   "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m", // Streamflow
@@ -890,6 +892,45 @@ export async function fetchFirstSlotConcentration(input) {
     };
   }
   const { signatures, coverage: sigCoverage } = await paginateSignatures(transport, curve.curveAddress, { maxPages: 10, paceMs });
+  if (sigCoverage.signaturesTruncated) {
+    return {
+      kind: "first-slot-concentration",
+      version: 1,
+      mint,
+      applicable: true,
+      status: "truncated",
+      reason:
+        "the bonding curve's signature history exceeds the walked coverage " +
+        `(${sigCoverage.signaturesScanned} signatures in ${sigCoverage.signaturePages} pages, pagination cap reached), ` +
+        "so the curve creation transaction was not reached and first-slot buyer concentration is not available (§9 U6)",
+      headline:
+        "First-slot buyer concentration is not available: the curve's signature history exceeded pagination coverage before reaching creation.",
+      creationSlot: null,
+      curve: curve.curveAddress,
+      curveSupplyRaw: curve.tokenTotalSupply,
+      issuanceRecipientExcluded: null,
+      issuanceRecipientsExcluded: [],
+      issuanceNote: null,
+      windows: { first1Slots: [], first3Slots: [], first10Slots: [] },
+      firstSlotOver5Pct: [],
+      perTx: [],
+      bundleNote: "Bundle membership cannot be determined from RPC data.",
+      coverage: {
+        ...sigCoverage,
+        txRead: 0,
+        txBound: maxTx,
+        truncated: true,
+      },
+      signalCandidate: {
+        key: "first-slot-buyer-concentration",
+        class: 2,
+        status: "not-available",
+        weight: null,
+        weightNote: "§9 U6 assigns no weight level; truncated history leaves creation unreached, so status is not-available with weight null.",
+        evidence: null,
+      },
+    };
+  }
   const chronological = [...signatures].reverse(); // oldest first
   const windowSigs = chronological.slice(0, maxTx);
   const supply = BigInt(curve.tokenTotalSupply ?? "0");
@@ -922,16 +963,16 @@ export async function fetchFirstSlotConcentration(input) {
     }
     if (!tx) continue;
     txRead += 1;
-    const isCreationTx = !creationTxSeen;
-    creationTxSeen = true;
-    const slot = tx.slot ?? sig.slot ?? null;
-    if (creationSlot === null) creationSlot = slot;
-    const offset = slot !== null && creationSlot !== null ? slot - creationSlot : null;
     const ixs = allInstructions(tx);
     const hasPump = ixs.some((ix) => ix.programId === PUMP_PROGRAM_ID);
     const hasCreate = ixs.some((ix) => parsePumpCreateMint(ix) === mint);
     const hasBuy = ixs.some((ix) => isPumpBuyInstruction(ix));
     if (!hasPump) continue;
+    const isCreationTx = !creationTxSeen;
+    creationTxSeen = true;
+    const slot = tx.slot ?? sig.slot ?? null;
+    if (creationSlot === null) creationSlot = slot;
+    const offset = slot !== null && creationSlot !== null ? slot - creationSlot : null;
     const pre = tokenBalanceMap(tx.meta?.preTokenBalances, mint);
     const post = tokenBalanceMap(tx.meta?.postTokenBalances, mint);
     // Account-address level exclusion: entries sitting in the curve's

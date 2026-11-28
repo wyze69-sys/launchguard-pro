@@ -63,7 +63,7 @@ export function parseMetadataAccount(input) {
     symbol: symbol.value,
     uri: uri.value,
     isMutable,
-    metadataMutable: updateAuthority !== null,
+    metadataMutable: isMutable && updateAuthority !== null,
   };
 }
 
@@ -111,19 +111,46 @@ export function classifySocialUrl(url) {
   return "link";
 }
 
+export const DEFAULT_OFFCHAIN_FETCH_TIMEOUT_MS = 10_000;
+
+async function fetchWithTimeout(fetchImpl, url, init, timeoutMs = DEFAULT_OFFCHAIN_FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`off-chain fetch timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+  });
+  try {
+    return await Promise.race([
+      fetchImpl(url, { ...init, signal: controller.signal }),
+      timeoutPromise,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function collectLinks(metadataJson, uri) {
   const links = new Map();
   const add = (u) => {
     if (typeof u === "string" && /^https?:\/\//i.test(u.trim())) links.set(u.trim(), classifySocialUrl(u.trim()));
   };
+  const addTwitter = (val) => {
+    if (typeof val !== "string") return;
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    if (/^https?:/i.test(trimmed)) add(trimmed);
+    else add(`https://x.com/${trimmed.replace(/^@/, "")}`);
+  };
   if (metadataJson && typeof metadataJson === "object") {
-    add(metadataJson.external_url);
-    add(metadataJson.website);
+    for (const k of ["external_url", "website", "twitter", "telegram", "discord"]) add(metadataJson[k]);
+    addTwitter(metadataJson.twitter);
     const ext = metadataJson.extensions ?? {};
     for (const k of ["twitter", "telegram", "discord", "website", "web"]) add(ext[k]);
-    if (typeof ext.twitter === "string" && !/^https?:/i.test(ext.twitter) && ext.twitter) {
-      add(`https://x.com/${ext.twitter.replace(/^@/, "")}`);
-    }
+    addTwitter(ext.twitter);
   }
   if (uri && /^https?:\/\//i.test(uri) && !/\.json($|\?)/i.test(uri)) add(uri);
   return [...links.entries()].map(([url, kind]) => ({ url, kind }));
@@ -134,9 +161,9 @@ function collectLinks(metadataJson, uri) {
  * anything else reachable = reachable-other; a fetch failure is
  * unknown. Never a verdict — a weak fact only (§9 U5).
  */
-export async function checkSocialLink(fetchImpl, { url, kind }) {
+export async function checkSocialLink(fetchImpl, { url, kind }, { timeoutMs = DEFAULT_OFFCHAIN_FETCH_TIMEOUT_MS } = {}) {
   try {
-    const res = await fetchImpl(url, { method: "GET", redirect: "follow" });
+    const res = await fetchWithTimeout(fetchImpl, url, { method: "GET", redirect: "follow" }, timeoutMs);
     const status = typeof res?.status === "number" ? res.status : null;
     if (status === null) return { url, kind, status: "unknown", httpStatus: null, note: "the fetch returned no HTTP status" };
     if (status >= 200 && status < 400) return { url, kind, status: "live", httpStatus: status, note: null };
@@ -149,10 +176,16 @@ export async function checkSocialLink(fetchImpl, { url, kind }) {
 
 /**
  * U5 metadata + socials for one mint.
- * @param {object} input { transport, mint, fetchImpl?, checkSocials? }
+ * @param {object} input { transport, mint, fetchImpl?, checkSocials?, timeoutMs? }
  */
 export async function fetchMetadataFacts(input) {
-  const { transport, mint, fetchImpl = globalThis.fetch, checkSocials = true } = input ?? {};
+  const {
+    transport,
+    mint,
+    fetchImpl = globalThis.fetch,
+    checkSocials = true,
+    timeoutMs = DEFAULT_OFFCHAIN_FETCH_TIMEOUT_MS,
+  } = input ?? {};
   if (!transport || typeof transport.call !== "function") throw new TypeError("metadata: transport required");
 
   const metadataAddress = deriveMetadataAddress(mint);
@@ -175,14 +208,14 @@ export async function fetchMetadataFacts(input) {
   if (checkSocials && uri && /^https?:\/\//i.test(uri) && typeof fetchImpl === "function") {
     let metadataJson = null;
     try {
-      const res = await fetchImpl(uri, { method: "GET", headers: { accept: "application/json" } });
+      const res = await fetchWithTimeout(fetchImpl, uri, { method: "GET", headers: { accept: "application/json" } }, timeoutMs);
       if (res && res.ok) metadataJson = await res.json().catch(() => null);
     } catch {
       metadataJson = null;
     }
     const links = collectLinks(metadataJson, uri);
     socialsStatus = links.length ? "checked" : metadataJson ? "no-links-found" : "metadata-json-unreadable";
-    for (const link of links) socials.push(await checkSocialLink(fetchImpl, link));
+    for (const link of links) socials.push(await checkSocialLink(fetchImpl, link, { timeoutMs }));
   } else if (checkSocials) {
     socialsStatus = uri ? "not-checked" : "no-uri";
   }
@@ -191,7 +224,9 @@ export async function fetchMetadataFacts(input) {
     ? "Metadata check complete: no readable metadata account was found for this mint, so mutability is unknown — not clean, not flagged."
     : metadataMutable
       ? "Metadata check found this token's metadata can still be changed by its update authority — name and image can be swapped after purchase."
-      : "Metadata check strengthens this result: the metadata update authority is revoked, so the token's name and image are locked.";
+      : primary.updateAuthority === null
+        ? "Metadata check strengthens this result: the metadata update authority is revoked, so the token's name and image are locked."
+        : "Metadata check strengthens this result: the metadata isMutable flag is false, so the token's name and image are locked.";
 
   return {
     kind: "metadata-facts",

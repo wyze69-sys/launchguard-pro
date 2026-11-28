@@ -17,6 +17,7 @@ import {
   fetchFirstSlotConcentration,
 } from "./lib/checks/deep.js";
 import { fetchMetadataFacts } from "./lib/checks/metadata.js";
+import { scanVenues } from "./lib/venues/venues.js";
 import { buildProAssessment } from "./lib/scoring/proscore.js";
 import {
   captureScan,
@@ -152,6 +153,16 @@ async function runDeepScan(mint, { transport, endpoint, cluster, deepBudget, sta
     } catch { /* supply share degrades to null inside the report */ }
     let curve = null;
     try { curve = deriveBondingCurveAddress(mint).address; } catch { /* not a pump mint */ }
+    let venues = null;
+    try {
+      venues = await scanVenues(mint, {
+        transport,
+        supplyRaw,
+        priceLookup: false,
+        includePumpCurve: false,
+        paceMs: 0,
+      });
+    } catch { /* fallback to PROGRAM_OWNERS + direct owner classification */ }
     fundingCluster = await buildSharedFundingReport({
       transport,
       mint,
@@ -159,6 +170,7 @@ async function runDeepScan(mint, { transport, endpoint, cluster, deepBudget, sta
       supplyRaw,
       deployer: creatorFacts?.creator ?? null,
       excludeOwners: curve ? [curve] : [],
+      ...(venues ? { venues } : {}),
       ...(deepBudget !== undefined ? { budgetPerOwner: deepBudget } : {}),
     });
     deep.fundingCluster = fundingCluster;
