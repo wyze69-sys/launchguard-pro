@@ -95,15 +95,15 @@ test("assertValidMintAddress accepts a real 32-byte mint and rejects the O1 stri
   assert.throws(() => assertValidMintAddress(O1_STRING), InvalidMintAddressError);
 });
 
-test("valid mint: gate facts unchanged — exactly 1 round, 14 calls", async () => {
+test("valid mint: gate facts unchanged — 2 rounds, 16 calls", async () => {
   const transport = createStubTransport(makeResponder());
   const rounds = [];
   const facts = await fetchGateFacts(MINT_CLASSIC, {
     transport,
     onRound: (idx, methods) => rounds.push({ idx, methods }),
   });
-  assert.equal(rounds.length, 1);
-  assert.equal(transport.calls.length, 14);
+  assert.equal(rounds.length, 2);
+  assert.equal(transport.calls.length, 16);
   assert.equal(facts.supplyUi, 1);
   assert.equal(facts.holderCount, 3);
 });
@@ -116,7 +116,7 @@ test("valid mint: deep facts unchanged — at most 2 rounds", async () => {
     onRound: (idx, methods) => rounds.push({ idx, methods }),
   });
   assert.ok(rounds.length >= 1 && rounds.length <= 2, `expected <= 2 rounds, got ${rounds.length}`);
-  assert.equal(transport.calls.length, 15); // 14 round-1 calls + 1 holder-account round
+  assert.equal(transport.calls.length, 16); // 15 round-1 calls + 1 merged Batch A/holder round
   assert.equal(facts.holderAccounts.length, 3);
 });
 

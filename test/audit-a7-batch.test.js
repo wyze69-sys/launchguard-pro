@@ -83,5 +83,5 @@ test("#19 positive control: concurrent duplicate of a succeeding mint still coun
   assert.equal(res.summary.cache_hits, 1);
   assert.equal(res.rows[0].cache, undefined);
   assert.deepEqual(res.rows[1].cache, { hit: true, ttl_ms: 60_000 });
-  assert.equal(calls, 14, "duplicate in-flight scan shares the single upstream call round");
+  assert.equal(calls, 16, "duplicate in-flight scan shares the single upstream round + Batch A");
 });

@@ -247,6 +247,9 @@ export function makeResponder(overrides = {}) {
         }
         return [];
       }
+      case "getSignaturesForAddress": {
+        return [];
+      }
       default:
         throw new Error(`stub: unexpected method ${method}`);
     }

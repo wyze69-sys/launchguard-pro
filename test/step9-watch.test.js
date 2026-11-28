@@ -207,7 +207,7 @@ test("watch: synthetic state edit produces exactly the expected alert after hyst
   // That run only pends the transition; the next confirms it.
   const res = await runWatch([MINT_CLASSIC], watchOpts(transport, { state }));
   const triggers = res.alerts.map((a) => a.trigger).sort();
-  assert.deepEqual(triggers, ["band-change", "score-movement"].filter((t) => t === "score-movement" || baseline.band !== res.results[0].observation.band).sort());
+  assert.deepEqual(triggers, ["band-change", "new-high-severity-flag", "score-movement"].filter((t) => t === "score-movement" || t === "new-high-severity-flag" || baseline.band !== res.results[0].observation.band).sort());
   assert.ok(res.alerts.every((a) => a.mint === MINT_CLASSIC));
   assert.equal(res.exitCode, WATCH_EXIT.alerts);
   // And it does not repeat.

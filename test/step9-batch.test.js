@@ -114,12 +114,12 @@ test("batch: concurrency limiter caps scans in flight", async () => {
   const mints = [MINT_CLASSIC, MINT_2022, MINT_CLASSIC, MINT_2022, MINT_CLASSIC];
   const res = await runBatch(mints, batchOpts(slow, { concurrency: 2, cacheTtlMs: 0 }));
   assert.equal(res.rows.length, 5);
-  assert.ok(maxInFlight <= 2 * 14, "limiter bounds concurrent scans (each scan issues one round of <=14 calls)");
+  assert.ok(maxInFlight <= 2 * 15, "limiter bounds concurrent scans (each scan issues round-1 wave of <=15 calls)");
   // Direct proof: run with concurrency 1 — never more than one scan's round in flight.
   inFlight = 0;
   maxInFlight = 0;
   await runBatch(mints.slice(0, 2), batchOpts(slow, { concurrency: 1, cacheTtlMs: 0 }));
-  assert.ok(maxInFlight <= 14, `concurrency 1: at most one round in flight, saw ${maxInFlight}`);
+  assert.ok(maxInFlight <= 15, `concurrency 1: at most one round in flight, saw ${maxInFlight}`);
 });
 
 test("batch: 429 triggers exponential backoff and the mint still scans", async () => {

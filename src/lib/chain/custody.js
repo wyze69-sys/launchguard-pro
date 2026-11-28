@@ -256,7 +256,7 @@ async function resolveSolPrice(options) {
   }
   if (options?.solPriceUsd === undefined) {
     try {
-      const res = await fetchSolPriceUsd();
+      const res = await fetchSolPriceUsd(options?.fetchImpl);
       if (res && typeof res.priceUsd === 'number' && Number.isFinite(res.priceUsd) && res.priceUsd > 0) {
         return { priceUsd: res.priceUsd, source: res.source ?? 'fetchSolPriceUsd' };
       }
@@ -462,28 +462,36 @@ export async function buildCustodyFacts({
   largestAccountsFailed,
   discoveredPoolsByVenue,
   liquidityPromise,
+  preFetchedSignatures = undefined,
+  preFetchedBatchRes = undefined,
+  preFetchedBatchAddrs = undefined,
   options = {},
 }) {
   const { address: curvePda } = deriveBondingCurveAddress(mintAddress);
   const expectedCurveVaultAta = mintProgramId ? deriveAtaAddress(curvePda, mintAddress, mintProgramId) : null;
+  const poolVerificationEnabled = options?.poolVerification !== false;
 
   const top20 = Array.isArray(accounts) ? accounts.slice(0, 20) : [];
   const top20ByAddr = new Map(top20.filter((a) => typeof a.address === 'string').map((a) => [a.address, a]));
 
   // Call A addresses: up to 20 holder token accounts + derived curve PDA (deduped).
-  const batchAddrs = [...top20ByAddr.keys()];
-  if (!top20ByAddr.has(curvePda)) batchAddrs.push(curvePda);
+  const batchAddrs = Array.isArray(preFetchedBatchAddrs) ? [...preFetchedBatchAddrs] : [...top20ByAddr.keys()];
+  if (!Array.isArray(preFetchedBatchAddrs) && !top20ByAddr.has(curvePda)) batchAddrs.push(curvePda);
 
-  // Issue Batch A + shadowSignatures concurrently with liquidity completion.
-  const batchPromise = batchAddrs.length > 0
-    ? rpcCall('getMultipleAccounts', [batchAddrs, { encoding: 'jsonParsed' }])
-      .then((res) => ({ ok: true, res }))
-      .catch(() => ({ ok: false, res: null }))
-    : Promise.resolve({ ok: true, res: { context: { slot: null }, value: [] } });
+  // Issue Batch A + shadowSignatures concurrently with liquidity completion (reusing prefetched results when supplied).
+  const batchPromise = preFetchedBatchRes !== undefined
+    ? Promise.resolve({ ok: Boolean(preFetchedBatchRes && Array.isArray(preFetchedBatchRes.value)), res: preFetchedBatchRes })
+    : batchAddrs.length > 0
+      ? rpcCall('getMultipleAccounts', [batchAddrs, { encoding: 'jsonParsed' }])
+        .then((res) => ({ ok: true, res }))
+        .catch(() => ({ ok: false, res: null }))
+      : Promise.resolve({ ok: true, res: { context: { slot: null }, value: [] } });
 
-  const sigsPromise = rpcCall('getSignaturesForAddress', [mintAddress, { limit: 20 }])
-    .then((res) => res)
-    .catch((err) => ({ error: err?.message ?? String(err) }));
+  const sigsPromise = preFetchedSignatures !== undefined
+    ? Promise.resolve(preFetchedSignatures.value)
+    : rpcCall('getSignaturesForAddress', [mintAddress, { limit: 20 }])
+      .then((res) => res)
+      .catch((err) => ({ error: err?.message ?? String(err) }));
 
   const [batchOutcome, shadowSignatures, liquidity] = await Promise.all([
     batchPromise,
@@ -540,7 +548,7 @@ export async function buildCustodyFacts({
   const verifiedByTargetVault = new Map();
   let poolVerificationFailed = false;
 
-  if (candidatePoolAddrs.size > 0 && (hasCandidatePoolVault || (options?.candidatePools?.length ?? 0) > 0)) {
+  if (poolVerificationEnabled && candidatePoolAddrs.size > 0 && (hasCandidatePoolVault || (options?.candidatePools?.length ?? 0) > 0)) {
     const poolAddrList = [...candidatePoolAddrs];
     try {
       const poolBatch = await rpcCall('getMultipleAccounts', [poolAddrList, { encoding: 'base64' }]);

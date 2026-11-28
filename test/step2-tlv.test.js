@@ -215,12 +215,12 @@ const roundsOf = () => {
 
 // --- (a) fallback ------------------------------------------------------------
 
-test("(a) parsed mint with NO extension list + raw present -> TLV facts, still 1 round", async () => {
+test("(a) parsed mint with NO extension list + raw present -> TLV facts, 2 rounds", async () => {
   const transport = createStubTransport(makeTlvResponder());
   const { rounds, onRound } = roundsOf();
   const facts = await fetchGateFacts("FYKEVDRVdTwgJZEiLjdQvXqcfZrZKD9pKhSsAS9VJ8rz", { transport, onRound });
 
-  assert.equal(rounds.length, 1);
+  assert.equal(rounds.length, 2);
   const ext = facts.extensions;
   assert.equal(ext.tlvFallback, true);
   assert.equal(ext.hasTransferFee, true);

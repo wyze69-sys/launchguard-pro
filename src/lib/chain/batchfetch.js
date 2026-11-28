@@ -39,11 +39,22 @@
 //     parsed account. There is therefore no second supply source, so
 //     the `supplySourcesDisagree` marker can never occur here — one
 //     source cannot disagree with itself.
-//   - Difference 2: getEpochInfo is issued SPECULATIVELY in round 1
-//     (the frozen layer waits until it knows a transferFeeConfig
-//     exists). One extra cheap call buys the 1-round gate guarantee
-//     for fee-carrying Token-2022 mints; the result is used only when
-//     a transferFeeConfig extension is actually present.
+//   - Difference 2: getEpochInfo and getSignaturesForAddress are issued
+//     SPECULATIVELY in round 1 (the frozen layer waits until it knows a
+//     transferFeeConfig exists). Gate tier runs round 1 + ONE custody
+//     Batch A round (poolVerification: false, 2 rounds total); Deep tier
+//     merges top-20 holder accounts and the bonding-curve PDA into round 2
+//     and runs conditional pool-verification and LP rounds (>= round 3,
+//     bounded by custody's caps) when off-curve pool candidates exist.
+//
+// PRICE POLICY (batched layer determinism):
+//   fetchGateFacts and fetchDeepFacts ALWAYS pass an explicit `solPriceUsd`
+//   to buildCustodyFacts (options.solPriceUsd when provided by the caller,
+//   otherwise null). The batched layer NEVER triggers fetchSolPriceUsd
+//   itself: a replayable facts layer must never perform an unrecorded live
+//   HTTP fetch. Consequently, bundle capture and offline verification both
+//   run deterministically with solPriceUsd = null (facts.exitProbe reports
+//   'price-unavailable' and pool depth remains null unless supplied).
 //   - Difference 3: an UNPARSED token-program account (no jsonParsed
 //     mint info) reports supplyUi as null. The frozen layer fills it
 //     from the deleted supply call; with that call gone and no parsed
@@ -81,6 +92,8 @@ import {
 } from "../solana.js";
 import { FACT_CLASS } from "./factcache.js";
 import { decodeMintExtensions, decodeScaledUiAmountConfig } from "./tlv.js";
+import { buildCustodyFacts } from "./custody.js";
+import { deriveBondingCurveAddress } from "./layouts.js";
 
 export { RpcError, MintNotFoundError };
 
@@ -384,6 +397,7 @@ function liquidityRequests(mintAddress) {
 // and empty; anything else unresolved is "unknown".
 function classifyLiquidity(settledResults) {
   const perVenue = [];
+  const discoveredPoolsByVenue = new Map();
   let idx = 0;
   for (const venue of LIQUIDITY_VENUES) {
     const pair = settledResults.slice(idx, idx + venue.mintOffsets.length);
@@ -406,8 +420,10 @@ function classifyLiquidity(settledResults) {
     });
     const [a, b] = classified;
     const live = new Set([...(a?.live ?? []), ...(b?.live ?? [])]);
-    if (live.size > 0) perVenue.push({ key: venue.key, count: live.size });
-    else if (a === null || b === null) perVenue.push({ key: venue.key, count: null });
+    if (live.size > 0) {
+      discoveredPoolsByVenue.set(venue.key, live);
+      perVenue.push({ key: venue.key, count: live.size });
+    } else if (a === null || b === null) perVenue.push({ key: venue.key, count: null });
     else if (a.unclassifiable + b.unclassifiable > 0) perVenue.push({ key: venue.key, count: null });
     else perVenue.push({ key: venue.key, count: 0 });
   }
@@ -419,9 +435,13 @@ function classifyLiquidity(settledResults) {
     if (v.count === null) anyUnknown = true;
     else total += v.count;
   }
-  if (total > 0) return { status: "detected", poolCount: total, lpStatus: "not-checked", venues };
-  if (anyUnknown) return { status: "unknown", poolCount: null, lpStatus: "not-checked", venues };
-  return { status: "not-detected", poolCount: 0, lpStatus: "not-checked", venues };
+  const liquidity =
+    total > 0
+      ? { status: "detected", poolCount: total, lpStatus: "not-checked", venues }
+      : anyUnknown
+        ? { status: "unknown", poolCount: null, lpStatus: "not-checked", venues }
+        : { status: "not-detected", poolCount: 0, lpStatus: "not-checked", venues };
+  return { liquidity, discoveredPoolsByVenue };
 }
 
 // ---------------------------------------------------------------------------
@@ -904,6 +924,7 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
     },
     { method: "getTokenLargestAccounts", params: [mintAddress], settle: true, key: "largest" },
     { method: "getEpochInfo", params: [], settle: true, key: "epoch" },
+    { method: "getSignaturesForAddress", params: [mintAddress, { limit: 20 }], settle: true, key: "sigs" },
     ...liqRequests.map((r) => ({ ...r, key: "gpa" })),
   ];
   const results = await runRound(transport, requests, 1, onRound);
@@ -911,7 +932,7 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
   requests.forEach((r, i) => {
     if (r.key !== "gpa") byKey[r.key] = results[i];
   });
-  const gpaResults = results.slice(4);
+  const gpaResults = results.slice(5);
 
   const gmaParsed = byKey.mintParsed;
   if (!gmaParsed || typeof gmaParsed !== "object" || !Array.isArray(gmaParsed.value)) {
@@ -964,6 +985,7 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
   let scaledUiAmountConfig = null;
   let totalRaw = null;
   let supplyUi = null;
+  let decimals = null;
   if (kind === "parsed") {
     mintAuthorityActive = parsedInfo.mintAuthority
       ? true
@@ -978,7 +1000,7 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
     // Supply comes from this same parsed mint account — the deleted
     // supply call's replacement (§10.1).
     totalRaw = parseAmount(parsedInfo.supply, "parsed mint supply");
-    const decimals = validateDecimals(parsedInfo.decimals);
+    decimals = validateDecimals(parsedInfo.decimals);
     supplyUi = supplyUiFromRaw(totalRaw, decimals);
     ({ extensions, scaledUiAmountConfig } = resolveExtensions({
       parsedInfo,
@@ -1000,10 +1022,16 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
       rawData,
     }));
     if (needsEpoch && extensions && epochFailed) extensions.feeScheduleUncertain = true;
+    decimals = tlvViewForEpoch?.syntheticInfo?.decimals ?? null;
   }
 
   const holders = holderFacts(byKey.largest, totalRaw);
-  const liquidity = classifyLiquidity(gpaResults);
+  const { liquidity, discoveredPoolsByVenue } = classifyLiquidity(gpaResults);
+  const preFetchedSignatures = {
+    value: byKey.sigs.ok
+      ? byKey.sigs.value
+      : { error: byKey.sigs.error?.message ?? String(byKey.sigs.error) },
+  };
 
   const facts = {
     mintAuthorityActive,
@@ -1017,6 +1045,7 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
     ...(holders.holderSetExceedsSupply ? { holderSetExceedsSupply: true } : {}),
     ...(holders.largestAccountsFailed ? { largestAccountsUnavailable: true } : {}),
     supplyUi,
+    ...(totalRaw !== null ? { supplyRaw: totalRaw.toString() } : {}),
     programId,
     extensions,
     // Additive §10.4 fact (phase 2): the scaled-UI-amount
@@ -1041,7 +1070,16 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
     cache.put(mintAddress, FACT_CLASS.VOLATILE, "liquidity", liquidity);
   }
 
-  return { facts, holderAccountsRaw: holders.accounts };
+  return {
+    facts,
+    holderAccountsRaw: holders.accounts,
+    largestAccountsFailed: holders.largestAccountsFailed,
+    totalRaw,
+    decimals,
+    liquidity,
+    discoveredPoolsByVenue,
+    preFetchedSignatures,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1049,11 +1087,13 @@ async function fetchRound1(mintAddress, { transport, cache, onRound }) {
 // ---------------------------------------------------------------------------
 
 /**
- * Gate-tier facts: everything the frozen scoreMint consumes, fetched
- * in exactly ONE round (see the module header for the definition).
+ * Gate-tier facts: round-1 wave (mint, raw mint, largest accounts, epoch,
+ * shadow signatures, liquidity GPA) plus ONE custody Batch A round
+ * (top-20 holder accounts + derived bonding-curve PDA) with pool
+ * verification disabled (custody-lite, 2 rounds total).
  * @param {string} mintAddress
- * @param {{transport: object, cache?: object, onRound?: function}} options
- * @returns {Promise<object>} facts in the frozen fetchMintFacts shape
+ * @param {{transport: object, cache?: object, onRound?: function, solPriceUsd?: number, creator?: string}} options
+ * @returns {Promise<object>} facts in the fetchMintFacts shape
  */
 export async function fetchGateFacts(mintAddress, options = {}) {
   assertValidMintAddress(mintAddress);
@@ -1061,19 +1101,48 @@ export async function fetchGateFacts(mintAddress, options = {}) {
   if (!transport || typeof transport.call !== "function") {
     throw new TypeError("batchfetch: options.transport with a call(method, params) function is required");
   }
-  const { facts } = await fetchRound1(mintAddress, { transport, cache, onRound });
-  return facts;
+  const {
+    facts,
+    holderAccountsRaw,
+    largestAccountsFailed,
+    totalRaw,
+    decimals,
+    liquidity,
+    preFetchedSignatures,
+  } = await fetchRound1(mintAddress, { transport, cache, onRound });
+
+  const custodyRpcCall = async (method, params) => {
+    const [res] = await runRound(transport, [{ method, params, settle: true }], 2, onRound);
+    if (!res.ok) throw res.error;
+    return res.value;
+  };
+
+  const { custody } = await buildCustodyFacts({
+    rpcCall: custodyRpcCall,
+    mintAddress,
+    mintProgramId: facts.programId,
+    mintSupply: totalRaw,
+    totalRaw,
+    decimals,
+    extensions: facts.extensions,
+    accounts: holderAccountsRaw,
+    largestAccountsFailed,
+    discoveredPoolsByVenue: new Map(),
+    liquidityPromise: Promise.resolve(liquidity),
+    preFetchedSignatures,
+    options: { ...options, poolVerification: false, solPriceUsd: options?.solPriceUsd ?? null },
+  });
+
+  return { ...facts, ...custody };
 }
 
 /**
- * Deep-tier facts: the gate facts plus ONE dependent round that reads
- * the largest token accounts themselves (their owners — the input the
- * later cluster/deep-signal steps build on), attached as
- * `facts.holderAccounts: [{ address, owner, amount }]` with amount as
- * a decimal string. When the largest-accounts read produced no
- * accounts, there is nothing to depend on and the deep scan completes
- * in the same single round. A standard deep scan is therefore ≤ 2
- * rounds, always.
+ * Deep-tier facts: standard deep scan runs round 1 + a merged round 2
+ * (top-20 holder token accounts + derived bonding-curve PDA), preserving
+ * `facts.holderAccounts` for the original addresses and attaching full
+ * custody facts. When off-curve pool candidates exist, further bounded
+ * custody pool-verification and LP rounds follow under custody's caps
+ * (<=2 pool batches, <=2 LP largest calls).
  */
 export async function fetchDeepFacts(mintAddress, options = {}) {
   assertValidMintAddress(mintAddress);
@@ -1081,33 +1150,82 @@ export async function fetchDeepFacts(mintAddress, options = {}) {
   if (!transport || typeof transport.call !== "function") {
     throw new TypeError("batchfetch: options.transport with a call(method, params) function is required");
   }
-  const { facts, holderAccountsRaw } = await fetchRound1(mintAddress, { transport, cache, onRound });
-  const withAddresses = (holderAccountsRaw ?? []).filter((a) => a.address);
-  if (!withAddresses.length) {
-    return { ...facts, holderAccounts: holderAccountsRaw === null ? null : [] };
-  }
-  const results = await runRound(
+  const {
+    facts,
+    holderAccountsRaw,
+    largestAccountsFailed,
+    totalRaw,
+    decimals,
+    liquidity,
+    discoveredPoolsByVenue,
+    preFetchedSignatures,
+  } = await fetchRound1(mintAddress, { transport, cache, onRound });
+
+  const withAddresses = (holderAccountsRaw ?? []).filter((a) => a.address).slice(0, 20);
+  const { address: curvePda } = deriveBondingCurveAddress(mintAddress);
+  const batchAddrs = withAddresses.map((a) => a.address);
+  if (!batchAddrs.includes(curvePda)) batchAddrs.push(curvePda);
+
+  const [r2Settled] = await runRound(
     transport,
     [
       {
         method: "getMultipleAccounts",
-        params: [withAddresses.map((a) => a.address), { encoding: "jsonParsed" }],
+        params: [batchAddrs, { encoding: "jsonParsed" }],
+        settle: true,
         key: "holderAccounts",
       },
     ],
     2,
     onRound,
   );
-  const gma = results[0];
-  if (!gma || typeof gma !== "object" || !Array.isArray(gma.value)) {
-    throw new RpcError("RPC returned a malformed getMultipleAccounts result: missing value list", "rpc");
+
+  let preFetchedBatchRes = null;
+  let holderAccounts = holderAccountsRaw === null ? null : [];
+  if (r2Settled.ok) {
+    const gma = r2Settled.value;
+    if (!gma || typeof gma !== "object" || !Array.isArray(gma.value)) {
+      throw new RpcError("RPC returned a malformed getMultipleAccounts result: missing value list", "rpc");
+    }
+    preFetchedBatchRes = gma;
+    if (holderAccountsRaw !== null) {
+      holderAccounts = withAddresses.map((a, i) => ({
+        address: a.address,
+        owner: gma.value[i]?.data?.parsed?.info?.owner ?? null,
+        amount: a.amount.toString(),
+      }));
+    }
+  } else if (withAddresses.length > 0) {
+    throw r2Settled.error;
   }
-  const holderAccounts = withAddresses.map((a, i) => ({
-    address: a.address,
-    owner: gma.value[i]?.data?.parsed?.info?.owner ?? null,
-    amount: a.amount.toString(),
-  }));
-  return { ...facts, holderAccounts };
+
+  let nextRound = 3;
+  const deepRpcCall = async (method, params) => {
+    const rIdx = nextRound++;
+    const [res] = await runRound(transport, [{ method, params, settle: true }], rIdx, onRound);
+    if (!res.ok) throw res.error;
+    return res.value;
+  };
+
+  const { custody } = await buildCustodyFacts({
+    rpcCall: deepRpcCall,
+    mintAddress,
+    mintProgramId: facts.programId,
+    mintSupply: totalRaw,
+    totalRaw,
+    decimals,
+    extensions: facts.extensions,
+    accounts: holderAccountsRaw,
+    largestAccountsFailed,
+    discoveredPoolsByVenue,
+    liquidityPromise: Promise.resolve(liquidity),
+    preFetchedSignatures,
+    preFetchedBatchRes,
+    preFetchedBatchAddrs: batchAddrs,
+    options: { ...options, poolVerification: true, solPriceUsd: options?.solPriceUsd ?? null },
+  });
+
+  return { ...facts, holderAccounts, ...custody };
 }
 
 /**

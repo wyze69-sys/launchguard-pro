@@ -277,7 +277,7 @@ test("E3: CLI scan --deep preserves stdout keys and verdict while propagating de
       Object.keys(out),
       ["schema_version", "command", "mint", "cluster", "elapsed_ms", "slot", "data_as_of", "endpoint", "score", "band", "gate", "gates_fired", "flags", "digest", "report", "deep", "proAssessment"],
     );
-    assert.equal(out.score, 15);
+    assert.equal(out.score, 25);
     assert.equal(out.band, "LOWER OBSERVED RISK");
     assert.equal(out.gate, null);
     const firstSlotContrib = out.proAssessment.contributions.find(

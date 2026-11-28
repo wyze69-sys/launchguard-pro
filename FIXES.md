@@ -525,3 +525,60 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
      - Old expectation: `assert.equal(out.score, 23)` on `MINT_CLASSIC`.
      - New expectation: `assert.equal(out.score, 15)` on `MINT_CLASSIC`.
 - **Pre-fix Failing-First Run (`node --test test/prompt12-scoring.test.js` on `2e73924`):** 8 failed, 1 passed (`Test 7` gates/fee tiers passed; 8 new Part A + Part B tests failed as expected).
+
+---
+
+### Prompt 13 — Custody Port to `batchfetch.js` (Gate + Deep) & `watch.js` Steady-State (`9c04670` + Rulings 13b/13c)
+
+- **Edited File SHA-256 Transitions (from `9c04670`):**
+  - `src/lib/chain/batchfetch.js`:
+    - Before: `cdc0684477252ba6bc28b5db590c3f29a0db98b6bdfb4400305005d15ce39989`
+    - After: `53c47e310aa111ef2a1c1016e1a78999efd9650da8c6344485a699c7999aac39`
+  - `src/lib/chain/custody.js` (`poolVerification: false` guard, prefetched signatures/Batch A passthrough, `options.fetchImpl`):
+    - Before: `ba4764f92cbd758c21f454f6fe02c53c2894a7b79e6ff18f9f0e0ca2c43da381`
+    - After: `6f86374d766e8f31a12a5f0cbbc1d6a149c8677d06c431b859b4bc20da4fc2ba`
+  - `src/lib/ops/watch.js` (`steadyStateScan` custody-lite assembly + `solPriceUsd: null`):
+    - Before: `43caa188dbd50eec4c0cc3e1755136d80c229e93900e39e054afafd804686297`
+    - After: `fc50d7f926edd68bd5e2b89f6ded18dc375dc5b9cff612a92c4e23d46f53185b`
+- **Untouched Protected Files Confirmed:**
+  - `src/lib/risk.js`: `0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648`
+  - `src/lib/solana.js`: `60f8ce9774e9ef771960ac65e6492abe1b4c12a4a796afc10414054205b33b7e`
+  - `src/lib/report.js`: `0a322decc532178ebe1ee4c3f388d984de3246184ed8f3fd35a1ca37145fa262`
+  - `src/lib/config.js`: `330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1`
+  - `src/lib/memo.js`: `28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880`
+  - `src/lib/evidence/bundle.js`: `a04f53d7646fecd00b9dfab97088d949ad8c229a17e6a80d9e8172b97fe2f972`
+  - `FREEZE.md`: `8f650175208d750aff23d66694742505e4f83cb9e39398c821aebaa9567f086c`
+  - `cohort/scores.jsonl`: `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda`
+  - `cohort/state.json`: `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc`
+- **Closure of Prompt 12 Follow-up Gap:**
+  - `fetchGateFacts`, `fetchDeepFacts`, and `watch.js` `steadyStateScan` now emit the full Prompt 11/12 custody fields (`supplyRaw`, `holderClasses`, `authorityBalances`, `creatorHoldings`, `exitProbe`, `withdrawalControl`, `shadowSignatures`, `observationSlot`), moving all batch, gate, scan, and watch paths onto float-mode scoring (`risk.js`).
+  - `test/step2-parity.test.js` has been restored to full unprojected parity (`assert.deepEqual(scoreMint(batchedFacts), scoreMint(frozenFacts))`), removing the temporary `legacyProjection` workaround from Prompt 12b Ruling 1.
+- **Updated Round Contracts & Batched-Layer SOL Price Policy (Prompt 13b Ruling A):**
+  - **Gate tier (`fetchGateFacts`):** **2 rounds** (Round 1 wave including speculative `getSignaturesForAddress` = 15 calls + Round 2 custody Batch A `getMultipleAccounts` on top-20 holders + derived curve PDA = 1 call, total **16 calls**; `poolVerification: false`).
+  - **Deep tier (`fetchDeepFacts`):** standard scans run **2 rounds** (Round 1 wave + merged Round 2 combining `holderAccounts` and curve PDA = **16 calls**; `holderAccounts` retains only the original top-20 addresses), plus conditional custody rounds (`<= 2` pool verification batches and `<= 2` LP `getTokenLargestAccounts` calls) when off-curve pool candidates exist (`poolVerification: true`). Even on failed `getTokenLargestAccounts`, merged Round 2 issues Batch A for `[curvePda]` (2 rounds total).
+  - **Watch steady-state (`steadyStateScan`):** `<= 5` calls/mint (`<= 4` Wave 1 calls including `getSignaturesForAddress` + `1` custody Batch A call; `poolVerification: false`).
+  - **Batched-layer SOL price policy:** A replayable facts layer must never perform unrecorded external HTTP fetches. `fetchGateFacts`, `fetchDeepFacts`, and `watch.js` `steadyStateScan` always pass an explicit `solPriceUsd` (`options.solPriceUsd ?? null` in `batchfetch.js`; `null` in `steadyStateScan`), so `buildCustodyFacts` never invokes `fetchSolPriceUsd` on batched/watch paths. `facts.exitProbe` deterministically reports `'price-unavailable'` and pool depth stays `null` unless the caller supplies `options.solPriceUsd`. `src/lib/solana.js` retains live price resolution.
+- **Restored & Corrected Test Pins (Prompt 13 + Rulings 13b B/C/D + Ruling 13c):**
+  1. `test/step2-parity.test.js` (**RESTORED** — Prompt 12b Ruling 1):
+     - Old expectation: `scoreMint(batchedFacts)` compared against `scoreMint(legacyProjection(frozenFacts))` under stubbed fetch.
+     - New expectation: full `assert.deepEqual(scoreMint(batchedFacts), scoreMint(frozenFacts))` with `installFrozenFetchStub` wrapping both producers (offline, deterministic `solPriceUsd: null`).
+  2. `test/step2-stub.js` (Prompt 13b Ruling B): added `case "getSignaturesForAddress": return [];` to `makeResponder()` so HTTP stub test servers (`audit-a2`, `audit-a6`, `audit-e1`, `step10-part-b`, `step10-part-c`, `step6-sellsim`, `step9-batch`) handle Round 1 / Wave 1 signature fetches cleanly.
+  3. `test/step2-batchfetch.test.js:34,67,104` (Prompt 13b Ruling D):
+     - Old expectations: gate tests `rounds.length === 1` (`waveCount === 1`); failed largest-accounts deep scan `rounds.length === 1`.
+     - New expectations: gate tests `rounds.length === 2` (`waveCount === 2`); failed largest-accounts deep scan `rounds.length === 2` (Batch A still reads `[curvePda]`).
+  4. `test/step2-invalid-address.test.js:98,111` (Prompt 13b Ruling D):
+     - Old expectations: gate `rounds.length === 1`, `calls === 14`; deep `calls === 15`.
+     - New expectations: gate `rounds.length === 2`, `calls === 16`; deep `calls === 16`.
+  5. `test/step2-tlv.test.js:218` (Prompt 13b Ruling D): `rounds.length` `1 -> 2`.
+  6. `test/step5-rpc-timeout.test.js:124` (Prompt 13b Ruling D): gate control `transport.calls.length` `14 -> 16`.
+  7. `test/audit-a7-batch.test.js:61` (Prompt 13b Ruling D): duplicate cache-hit shared `calls` `14 -> 16`.
+  8. `test/step9-batch.test.js:98` (Prompt 13b Ruling D): concurrency in-flight call ceiling updated from `14` (`2 * 14`) per scan wave to `15` (`2 * 15`), matching 15 concurrent calls in Round 1.
+  9. `test/audit-e2-cli-strict.test.js:489` (`E2 case 16: GOLDENS` — Prompt 13b Ruling C):
+     - Old expectations: `MINT_CLASSIC` in legacy mode (`score: 15`, medium `concentration`, `calls_used: 14`, `pair_count: 15`, `watch_preset` `calls_used: 3`).
+     - New expectations: `MINT_CLASSIC` in float mode (`score: 25`, high `concentration` 50% + `exit-depth-indeterminate`, `confidence: high`, `calls_used: 16`, `pair_count: 16`, `watch_preset` `calls_used: 5`, updated custody fields in `scan_bundle`/`scan_deep`/`scan_deep_bundle`).
+  10. `test/audit-e3-proscore-unavailable.test.js:250,280` (Prompt 13b Ruling C): `out.score` updated from `15` to `25`.
+  11. `test/step9-watch.test.js:193,210` (Prompt 13b Ruling C): synthetic baseline alert expectation updated from `['score-movement']` to `['new-high-severity-flag', 'score-movement']` because float-mode `concentration` on `MINT_CLASSIC` has severity `high`.
+  12. `test/step8-bundle.test.js:103,111` (Prompt 13b Ruling A): tampered holder `amount` changed from `"900000"` (score-neutral 25 == 25 due to 25-pt whale cap) to `"100000"` (drops `Owner1` aggregate from 50% to 20% of float, failing `score-recompute` as intended).
+  13. `test/step8-bundle.test.js:175,182` (`anchor-present bundle` — Prompt 13c Option 1): added `tier: "gate"` to `buildBundle(...)`. The test captured a gate-tier scan (`fetchGateFacts`) without declaring `tier`, causing `verifyBundle`'s legacy tier-less heuristic (`bundle.js:419`) to infer `"deep"` once Batch A produced a `holder-accounts` pair group; real historical tier-less bundles predate custody and carry no Batch A pair.
+- **Pre-fix Failing-First Run (`node --test test/step2-parity.test.js test/prompt13-custody-port.test.js` on `9c04670`):** 0 pass, 6 fail (all expected).
+- **Pre-existing Unrelated Live-Network Note (`test/step6-cli-holdersource.test.js:93`):** relies on live Jupiter quote API for `DEGRADED_MINT` and intermittently falls back to Layer 3 transfer probe depending on external quote state; excluded from Prompt 13 acceptance gate per Prompt 13b Item E (`sellsim.js` and `cli.js` untouched).

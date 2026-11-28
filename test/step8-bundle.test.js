@@ -108,7 +108,7 @@ test("tamper: flipping one stored response value fails, naming the recompute che
   });
   const tampered = cloneBundle(bundle);
   const pair = tampered.evidence.pairs.find((p) => p.group === "holders");
-  pair.result.value[0].amount = "900000"; // top holder 40% -> 90%
+  pair.result.value[0].amount = "100000"; // top holder 40% -> 10% (Owner1 50% -> 20% of float)
   const verdict = await verifyBundle(tampered);
   assert.equal(verdict.ok, false);
   assert.equal(verdict.digestMatch, false);
@@ -184,6 +184,7 @@ test("anchor-present bundle: memo anchor fields are compared and match", async (
     digest,
     pairs: recorder.pairs,
     anchor: { signature: "4".repeat(64), memoText },
+    tier: "gate",
   });
   const verdict = await verifyBundle(cloneBundle(bundle));
   assert.equal(verdict.ok, true, JSON.stringify(verdict.checks, null, 2));

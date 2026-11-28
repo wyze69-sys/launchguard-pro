@@ -68,6 +68,7 @@ import {
   SCHEMA_VERSION,
 } from "../scoring/gate.js";
 import { fetchGateFacts, extractParsedExtensions } from "../chain/batchfetch.js";
+import { buildCustodyFacts } from "../chain/custody.js";
 import { createFactCache, restoreFactCache, FACT_CLASS } from "../chain/factcache.js";
 import { scoreMint } from "../risk.js";
 import { assessConfidence, digestReport } from "../report.js";
@@ -577,9 +578,13 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
   const started = now();
   const poolChunks = [];
   for (let i = 0; i < entry.pools.length; i += 100) poolChunks.push(entry.pools.slice(i, i + 100));
-  const [mintRes, largestRes, ...poolChunkRes] = await Promise.all([
+  const [mintRes, largestRes, sigsRes, ...poolChunkRes] = await Promise.all([
     transport.call("getMultipleAccounts", [[mint], { encoding: "jsonParsed" }]),
     transport.call("getTokenLargestAccounts", [mint]).then(
+      (v) => ({ ok: true, value: v }),
+      (e) => ({ ok: false, error: e }),
+    ),
+    transport.call("getSignaturesForAddress", [mint, { limit: 20 }]).then(
       (v) => ({ ok: true, value: v }),
       (e) => ({ ok: false, error: e }),
     ),
@@ -626,6 +631,7 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
 
   // Pool presence from the learned pool accounts.
   let livePools = 0;
+  const venues = {};
   const poolValues = poolsRes?.value ?? [];
   entry.pools.forEach((pool, i) => {
     const acc = poolValues[i];
@@ -633,16 +639,20 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
     if (pool.venue === "raydiumAmmV4") {
       const raw = Array.isArray(acc.data) ? acc.data[0] : null;
       const bytes = typeof raw === "string" ? Buffer.from(raw, "base64") : null;
-      if (bytes && bytes.length >= 8 && bytes[0] >= 1 && bytes[0] <= 7 && bytes.subarray(1, 8).every((b) => b === 0)) livePools += 1;
+      if (bytes && bytes.length >= 8 && bytes[0] >= 1 && bytes[0] <= 7 && bytes.subarray(1, 8).every((b) => b === 0)) {
+        livePools += 1;
+        venues[pool.venue] = (venues[pool.venue] ?? 0) + 1;
+      }
     } else {
       livePools += 1; // discriminator-filtered at discovery: existence is presence
+      venues[pool.venue] = (venues[pool.venue] ?? 0) + 1;
     }
   });
   const liquidity = {
     status: livePools > 0 ? "detected" : "not-detected",
     poolCount: livePools,
     lpStatus: "not-checked",
-    venues: {},
+    venues,
   };
 
   // Token-2022 extension presence is cached, but mutable extension state
@@ -651,6 +661,25 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
   const activeExtensions = freshParsed ? freshParsed.extensions : extensions;
   const scaledUiAmountConfig = freshParsed ? freshParsed.scaledUiAmountConfig : null;
   const blacklisted = blacklist instanceof Set ? blacklist.has(mint) : false;
+
+  const preFetchedSignatures = {
+    value: sigsRes.ok ? sigsRes.value : { error: sigsRes.error?.message ?? String(sigsRes.error) },
+  };
+  const { custody } = await buildCustodyFacts({
+    rpcCall: (method, params) => transport.call(method, params),
+    mintAddress: mint,
+    mintProgramId: programId,
+    mintSupply: totalRaw,
+    totalRaw,
+    decimals,
+    extensions: activeExtensions,
+    accounts,
+    largestAccountsFailed: largestFailed,
+    discoveredPoolsByVenue: new Map(),
+    liquidityPromise: Promise.resolve(liquidity),
+    preFetchedSignatures,
+    options: { poolVerification: false, solPriceUsd: null },
+  });
 
   const facts = {
     mintAuthorityActive: info.mintAuthority ? true : info.mintAuthority === null ? false : null,
@@ -664,10 +693,12 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
     ...(exceeds ? { holderSetExceedsSupply: true } : {}),
     ...(largestFailed ? { largestAccountsUnavailable: true } : {}),
     supplyUi: supplyUiFromRaw(totalRaw, decimals),
+    supplyRaw: totalRaw.toString(),
     programId,
     extensions: activeExtensions,
     scaledUiAmountConfig,
     liquidity,
+    ...custody,
   };
   const result = scoreMint(facts);
   const { decision, reasons } = evaluateVerdict({ result, policy, blacklisted });

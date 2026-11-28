@@ -31,13 +31,13 @@ function roundRecorder() {
   return { rounds, onRound: (idx, methods) => rounds.push({ idx, methods }) };
 }
 
-test("gate facts are fetched in exactly 1 round", async () => {
+test("gate facts are fetched in 2 rounds (round 1 wave + custody Batch A)", async () => {
   const transport = createStubTransport(makeResponder());
   const { rounds, onRound } = roundRecorder();
   const facts = await fetchGateFacts(MINT_CLASSIC, { transport, onRound });
 
-  assert.equal(rounds.length, 1, `expected 1 round, got ${JSON.stringify(rounds)}`);
-  assert.equal(transport.waveCount, 1, "stub transport must also observe a single wave");
+  assert.equal(rounds.length, 2, `expected 2 rounds, got ${JSON.stringify(rounds)}`);
+  assert.equal(transport.waveCount, 2, "stub transport must also observe 2 waves");
   const methods = rounds[0].methods;
   assert.equal(methods.filter((m) => m === "getMultipleAccounts").length, 2);
   assert.equal(methods.filter((m) => m === "getProgramAccounts").length, 10);
@@ -64,12 +64,12 @@ test("gate facts are fetched in exactly 1 round", async () => {
   assert.equal(verdict.gate, null);
 });
 
-test("gate facts for a fee-carrying Token-2022 mint also take 1 round (speculative epoch)", async () => {
+test("gate facts for a fee-carrying Token-2022 mint also take 2 rounds (speculative epoch + custody Batch A)", async () => {
   const transport = createStubTransport(makeResponder());
   const { rounds, onRound } = roundRecorder();
   const facts = await fetchGateFacts(MINT_2022, { transport, onRound });
 
-  assert.equal(rounds.length, 1);
+  assert.equal(rounds.length, 2);
   assert.equal(facts.mintAuthorityActive, true);
   assert.equal(facts.supplyUi, 5000);
   assert.equal(facts.extensions.hasTransferFee, true);
@@ -101,7 +101,7 @@ test("standard deep scan completes in <= 2 rounds and resolves holder owners in 
   assert.equal(facts.topHolderPct, 40);
 });
 
-test("deep scan with a failed largest-accounts call degrades like the frozen layer, in 1 round", async () => {
+test("deep scan with a failed largest-accounts call degrades like the frozen layer, in 2 rounds (curve PDA Batch A)", async () => {
   const respond = makeResponder({
     getTokenLargestAccounts: () => {
       throw new Error("Too many accounts requested");
@@ -115,7 +115,7 @@ test("deep scan with a failed largest-accounts call degrades like the frozen lay
   assert.equal(facts.topHolderPct, null);
   assert.equal(facts.holderCount, null);
   assert.equal(facts.holderAccounts, null);
-  assert.equal(rounds.length, 1); // nothing depends on round 2
+  assert.equal(rounds.length, 2); // Batch A still reads [curvePda]
 });
 
 test("ZERO supply-method calls anywhere in the batched layer", async () => {

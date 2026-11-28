@@ -121,7 +121,7 @@ test("slow-but-under-timeout: a 400 ms endpoint with a 5 s bound resolves normal
 
 // --- gate-level control: fast path unaffected -------------------------------
 
-test("control: gate run on the stub transport still exits 0 / allow with exactly 14 transport calls", async () => {
+test("control: gate run on the stub transport still exits 0 / allow with 16 transport calls", async () => {
   const transport = createStubTransport(makeResponder());
   const { output, exitCode } = await runGate(MINT_CLASSIC, {
     transport,
@@ -129,7 +129,7 @@ test("control: gate run on the stub transport still exits 0 / allow with exactly
   });
   assert.equal(exitCode, 0);
   assert.equal(output.verdict.decision, "allow");
-  assert.equal(transport.calls.length, 14, `gate facts must stay 14 calls, got ${transport.calls.length}`);
+  assert.equal(transport.calls.length, 16, `gate facts must be 16 calls, got ${transport.calls.length}`);
 });
 
 // --- CLI end to end ----------------------------------------------------------
