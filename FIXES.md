@@ -220,3 +220,26 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - `node --test test/audit-e1-policy-strict.test.js`: 5 passed, 0 failed.
   - `node --test "test/*.test.js"`: **509 tests, 509 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Part E2 — Stopped Pending Manager Resolution
+
+Stopped before implementation per the escalation rule (two spec-vs-code/test contradictions identified):
+1. Deriving strict CLI allowed flag sets exclusively from the current `USAGE` string (`src/cli.js:83-91`) breaks existing implemented CLI code and passing tests (`gate --full` and `gate --preset` in `test/step3-cli.test.js`, `watch --blacklist` in `test/audit-a2-watch.test.js`, `scan --bundle` without `--deep` in `test/step9-cli-integration.test.js`, plus global `--cluster`, `watch --policy`/`--preset`, and default `--state` on `timeline`).
+2. Test case #6 (`{"name":"strict"}` with no `preset` key -> stderr warning in both modes; verdict as today) contradicts `src/lib/scoring/gate.js` (`presetKey = raw.preset ?? raw.name` gives effective preset `"strict"`), `docs/JSON_CONTRACT_V1.md §6`, `policies/*.json`, and Part E1's rule that collision warnings fire when `name` differs from the effective preset.
+
+---
+
+### Part E3 — Proscore Direct Handling of `status: "not-available"` Deep Variants
+
+- **Changed:**
+  - `src/lib/scoring/proscore.js` — `validateDeepSignals` and `deepContribution` now accept deep results carrying `status === "not-available"` with a required non-empty string `reason` directly without requiring a `signalCandidate`, recording `status: "not-available"`, `weight: null`, `direction: "none"`, `numericEffect: "none"`, and `note: deepResult.reason`. Malformed deep objects lacking both `signalCandidate` and `{ status: "not-available", reason }` still throw `ProScoreInputError`; U3/U4/U6 weight levels remain `null`.
+  - `src/cli.js` — removed the `proReady` filter in `runDeepScan` so `fundingCluster`, `creatorFacts`, and `firstSlot` pass directly to `buildProAssessment`.
+- **Pre-fix failure evidence (`node --test test/audit-e3-proscore-unavailable.test.js` at `23712c9`):** 2 failed, 2 passed out of 4 tests:
+  - Direct `not-available` variant without `signalCandidate`: threw `TypeError [ProScoreInputError]: proscore: deepSignals.fundingCluster must carry a signalCandidate (deep.js result shape)`.
+  - `CLI scan --deep`: replaced `deep.firstSlot.reason` with fallback note `'First-slot concentration evidence was not supplied for this mint...'`.
+- **Post-fix result & Windows totals:**
+  - `node --test test/audit-e3-proscore-unavailable.test.js`: 4 passed, 0 failed.
+  - `node --test "test/*.test.js"`: **513 tests, 513 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.

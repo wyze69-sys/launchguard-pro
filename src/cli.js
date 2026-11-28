@@ -196,19 +196,12 @@ async function runDeepScan(mint, { transport, endpoint, cluster, deepBudget, sta
     deep.metadata = degraded("metadata", err);
   }
 
-  // Wiring note (recorded as a finding in validation/step8-timeline.md):
-  // proscore's validateDeepSignals requires every non-null deep entry
-  // to carry a signalCandidate, but deep.js's not-available variants
-  // (e.g. first-slot on a non-pump mint) carry none. The full results
-  // stay in `deep.*` above; proscore receives only candidate-carrying
-  // results and marks the rest not-available — no library file edited.
-  const proReady = (r) => (r && typeof r === "object" && r.signalCandidate && typeof r.signalCandidate === "object" ? r : null);
   const { proAssessment } = buildProAssessment({
     core: result,
     deepSignals: {
-      fundingCluster: proReady(fundingCluster),
-      creatorFacts: proReady(creatorFacts),
-      firstSlot: proReady(firstSlot),
+      fundingCluster,
+      creatorFacts,
+      firstSlot,
     },
   });
 

@@ -182,21 +182,27 @@ function validateDeepSignals(deep) {
     if (typeof v !== 'object' || Array.isArray(v)) fail(`deepSignals.${field} must be an object or null`);
     if (v.kind !== undefined && v.kind !== kind) fail(`deepSignals.${field}.kind must be "${kind}" (the deep.js result shape)`);
     const cand = v.signalCandidate;
-    if (!cand || typeof cand !== 'object' || Array.isArray(cand)) fail(`deepSignals.${field} must carry a signalCandidate (deep.js result shape)`);
-    if (cand.weight !== 'high' && cand.weight !== 'medium' && cand.weight !== null && cand.weight !== undefined) {
-      fail(`deepSignals.${field} signal candidate carries a weight outside the §1(a) vocabulary (high | medium | null)`);
-    }
-    if (cand.evidence !== undefined && cand.evidence !== null && (typeof cand.evidence !== 'object' || Array.isArray(cand.evidence))) {
-      fail(`deepSignals.${field} signal candidate evidence must be an object or null (it is spread into the contribution evidence)`);
-    }
-    // Sub-object fields consumed by deepContribution(): weightNote is
-    // interpolated into the note, reason becomes the note, and coverage
-    // is carried into the contribution evidence.
-    if (cand.weightNote !== undefined && cand.weightNote !== null && typeof cand.weightNote !== 'string') {
-      fail(`deepSignals.${field} signal candidate weightNote must be a string or null (it is interpolated into the contribution note)`);
-    }
-    if (v.reason !== undefined && v.reason !== null && typeof v.reason !== 'string') {
-      fail(`deepSignals.${field}.reason must be a string or null (it becomes the not-available note)`);
+    if ((cand === undefined || cand === null) && v.status === 'not-available') {
+      if (typeof v.reason !== 'string' || !v.reason.trim()) {
+        fail(`deepSignals.${field}.reason must be a non-empty string when status is "not-available" (it becomes the not-available note)`);
+      }
+    } else {
+      if (!cand || typeof cand !== 'object' || Array.isArray(cand)) fail(`deepSignals.${field} must carry a signalCandidate (deep.js result shape)`);
+      if (cand.weight !== 'high' && cand.weight !== 'medium' && cand.weight !== null && cand.weight !== undefined) {
+        fail(`deepSignals.${field} signal candidate carries a weight outside the §1(a) vocabulary (high | medium | null)`);
+      }
+      if (cand.evidence !== undefined && cand.evidence !== null && (typeof cand.evidence !== 'object' || Array.isArray(cand.evidence))) {
+        fail(`deepSignals.${field} signal candidate evidence must be an object or null (it is spread into the contribution evidence)`);
+      }
+      // Sub-object fields consumed by deepContribution(): weightNote is
+      // interpolated into the note, reason becomes the note, and coverage
+      // is carried into the contribution evidence.
+      if (cand.weightNote !== undefined && cand.weightNote !== null && typeof cand.weightNote !== 'string') {
+        fail(`deepSignals.${field} signal candidate weightNote must be a string or null (it is interpolated into the contribution note)`);
+      }
+      if (v.reason !== undefined && v.reason !== null && typeof v.reason !== 'string') {
+        fail(`deepSignals.${field}.reason must be a string or null (it becomes the not-available note)`);
+      }
     }
     if (v.coverage !== undefined && v.coverage !== null && (typeof v.coverage !== 'object' || Array.isArray(v.coverage))) {
       fail(`deepSignals.${field}.coverage must be an object or null (it is carried into the contribution evidence)`);
@@ -236,6 +242,9 @@ function validateDeepSignals(deep) {
 function deepContribution(signal, source, deepResult, notAvailableReason) {
   if (!deepResult) return notAvailable(signal, source, notAvailableReason);
   const cand = deepResult.signalCandidate;
+  if (!cand && deepResult.status === NOT_AVAILABLE) {
+    return notAvailable(signal, source, deepResult.reason);
+  }
   const weight = cand.weight ?? null;
   const truncated = Boolean(deepResult.coverage?.truncated || deepResult.coverage?.truncatedOwners);
   return {
