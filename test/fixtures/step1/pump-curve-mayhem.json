@@ -1,0 +1,12 @@
+{
+ "address": "37pUWRvrfTdikQwfePGnykiqj1iRUkkUxhJkjaVNNZQt",
+ "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+ "slot": 474600152,
+ "base64": "F7f4N2DYrGD9dwXgys4DAGe2VOACAAAA/d/ykznQAgBKWSgBAAAAAACAxqR+jQMAABGLfTi/6nSWREfqE8AuHNYt/dwgBzXBTKL2y0UHq9EAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+QAAAAAAAH4UAwAAAAAAAACsI/wGAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+ "kind": "pump-curve",
+ "mint": "B9CrpCNzNHMv15yTUmezbd2DZQppZcB6n36MWU6pump",
+ "apiBondingCurve": "37pUWRvrfTdikQwfePGnykiqj1iRUkkUxhJkjaVNNZQt",
+ "apiMayhemState": "active",
+ "apiMayhemMode": "auto",
+ "symbol": "DUDE"
+}

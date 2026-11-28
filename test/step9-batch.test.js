@@ -1,0 +1,142 @@
+// Step 9 (batch) — offline tests: input order, failure isolation,
+// public-RPC refusal, short-TTL cache honesty, streaming, concurrency
+// limiter, 429 backoff. Transport is the step-2 stub; no network.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { createStubTransport, makeResponder, MINT_CLASSIC, MINT_2022 } from "./step2-stub.js";
+import { RpcError } from "../src/lib/batchfetch.js";
+import { runBatch } from "../src/lib/batch.js";
+
+const NONEXISTENT = "11111111111111111111111111111111"; // valid 32-byte address, no account in the stub
+const INVALID = "abc"; // base58-decodes to fewer than 32 bytes
+
+const batchOpts = (transport, extra = {}) => ({
+  transport,
+  endpoint: "http://127.0.0.1:18777", // the local proxy classifies as local, not public
+  sleep: async () => {},
+  random: () => 0,
+  ...extra,
+});
+
+test("batch: rows in input order, per-mint failures isolated as typed error rows", async () => {
+  const transport = createStubTransport(makeResponder());
+  const res = await runBatch([MINT_2022, INVALID, MINT_CLASSIC, NONEXISTENT], batchOpts(transport));
+  assert.equal(res.exitCode, 0);
+  assert.equal(res.error, null);
+  assert.equal(res.rows.length, 4);
+  assert.deepEqual(res.rows.map((r) => r.mint), [MINT_2022, INVALID, MINT_CLASSIC, NONEXISTENT]);
+  assert.equal(res.rows[0].error, undefined);
+  assert.equal(res.rows[0].schema_version, "1");
+  assert.equal(res.rows[0].command, "gate");
+  assert.ok(res.rows[1].error, "invalid address must be an error row");
+  assert.ok(res.rows[3].error, "nonexistent mint must be an error row");
+  assert.equal(res.rows[3].error.kind, "mint_not_found");
+  assert.equal(res.rows[2].error, undefined);
+  assert.equal(res.summary.total, 4);
+  assert.equal(res.summary.ok, 2);
+  assert.equal(res.summary.errors, 2);
+  assert.ok(res.callsUsed > 0, "calls-used must be reported");
+  assert.ok(res.rows[0].calls_used > 0, "per-row calls_used reported");
+});
+
+test("batch: public RPC refused up front, before any fetch", async () => {
+  const transport = createStubTransport(makeResponder());
+  const res = await runBatch([MINT_CLASSIC], batchOpts(transport, { endpoint: "https://api.mainnet-beta.solana.com" }));
+  assert.equal(res.exitCode, 2);
+  assert.equal(res.error.error.kind, "public_rpc_refused");
+  assert.match(res.error.error.fix, /keyed/i);
+  assert.deepEqual(res.rows, []);
+  assert.equal(res.callsUsed, 0);
+  assert.equal(transport.calls.length, 0, "refusal must happen before any transport call");
+});
+
+test("batch: short-TTL cache replays the original report, data_as_of never freshened", async () => {
+  const transport = createStubTransport(makeResponder());
+  let t = 1_000_000;
+  const now = () => t;
+  const res = await runBatch([MINT_CLASSIC, MINT_CLASSIC], batchOpts(transport, { now, cacheTtlMs: 60_000 }));
+  assert.equal(res.rows[0].cache, undefined);
+  assert.equal(res.rows[1].cache?.hit, true);
+  assert.equal(res.rows[1].data_as_of, res.rows[0].data_as_of, "cached row keeps the ORIGINAL observation time");
+  assert.equal(res.summary.cache_hits, 1);
+  const oneScanCalls = res.rows[0].calls_used;
+  assert.equal(res.callsUsed, oneScanCalls, "the repeat mint inside the TTL window costs zero calls");
+  // After the window, the same mint is re-scanned.
+  t += 61_000;
+  const res2 = await runBatch([MINT_CLASSIC], batchOpts(transport, { now, cacheTtlMs: 60_000, cache: new Map() }));
+  assert.equal(res2.rows[0].cache, undefined);
+});
+
+test("batch: cacheTtlMs 0 disables the cache", async () => {
+  const transport = createStubTransport(makeResponder());
+  const res = await runBatch([MINT_CLASSIC, MINT_CLASSIC], batchOpts(transport, { cacheTtlMs: 0 }));
+  assert.equal(res.summary.cache_hits, 0);
+  assert.equal(res.callsUsed, res.rows[0].calls_used + res.rows[1].calls_used);
+});
+
+test("batch: onRow streams rows as they complete", async () => {
+  const transport = createStubTransport(makeResponder());
+  const streamed = [];
+  const res = await runBatch([MINT_CLASSIC, MINT_2022, NONEXISTENT], batchOpts(transport, {
+    onRow: (row) => streamed.push(row),
+  }));
+  assert.equal(streamed.length, 3);
+  assert.deepEqual(new Set(streamed.map((r) => r.mint)), new Set([MINT_CLASSIC, MINT_2022, NONEXISTENT]));
+  assert.equal(res.rows.length, 3);
+});
+
+test("batch: concurrency limiter caps scans in flight", async () => {
+  const base = createStubTransport(makeResponder());
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const slow = {
+    async call(method, params) {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      try {
+        await new Promise((r) => setTimeout(r, 5));
+        return await base.call(method, params);
+      } finally {
+        inFlight -= 1;
+      }
+    },
+  };
+  const mints = [MINT_CLASSIC, MINT_2022, MINT_CLASSIC, MINT_2022, MINT_CLASSIC];
+  const res = await runBatch(mints, batchOpts(slow, { concurrency: 2, cacheTtlMs: 0 }));
+  assert.equal(res.rows.length, 5);
+  assert.ok(maxInFlight <= 2 * 14, "limiter bounds concurrent scans (each scan issues one round of <=14 calls)");
+  // Direct proof: run with concurrency 1 — never more than one scan's round in flight.
+  inFlight = 0;
+  maxInFlight = 0;
+  await runBatch(mints.slice(0, 2), batchOpts(slow, { concurrency: 1, cacheTtlMs: 0 }));
+  assert.ok(maxInFlight <= 14, `concurrency 1: at most one round in flight, saw ${maxInFlight}`);
+});
+
+test("batch: 429 triggers exponential backoff and the mint still scans", async () => {
+  let failures = 0;
+  const base = makeResponder();
+  const responder = makeResponder({
+    getMultipleAccounts: async (params) => {
+      failures += 1;
+      if (failures <= 1) throw new RpcError("RPC getMultipleAccounts failed: HTTP 429 (rate limited)", "rate-limited", 429);
+      return base("getMultipleAccounts", params);
+    },
+  });
+  const transport = createStubTransport(responder);
+  const delays = [];
+  const res = await runBatch([MINT_CLASSIC], batchOpts(transport, {
+    sleep: async (ms) => { delays.push(ms); },
+    backoffBaseMs: 100,
+  }));
+  assert.equal(res.rows[0].error, undefined);
+  assert.equal(res.rows[0].attempts, 2);
+  assert.deepEqual(delays, [100], "first backoff = base * 2^0 + jitter(0)");
+});
+
+test("batch: bad input shape throws TypeError (CLI maps to exit 2)", async () => {
+  const transport = createStubTransport(makeResponder());
+  await assert.rejects(() => runBatch("not-an-array", batchOpts(transport)), TypeError);
+  await assert.rejects(() => runBatch([42], batchOpts(transport)), TypeError);
+});

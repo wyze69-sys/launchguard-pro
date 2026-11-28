@@ -1,0 +1,84 @@
+{
+ "name": "curve-dude-mayhem",
+ "solPrice": {
+  "priceUsd": 71.92760008028131,
+  "source": "jupiter-price-v3-lite"
+ },
+ "supplyRaw": "8418452983648828",
+ "calls": [
+  {
+   "method": "getAccountInfo",
+   "params": [
+    "37pUWRvrfTdikQwfePGnykiqj1iRUkkUxhJkjaVNNZQt",
+    {
+     "encoding": "base64"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 474704131,
+     "apiVersion": "4.3.2"
+    },
+    "value": {
+     "lamports": 20978778,
+     "data": [
+      "F7f4N2DYrGD9dwXgys4DAGe2VOACAAAA/d/ykznQAgBKWSgBAAAAAACAxqR+jQMAABGLfTi/6nSWREfqE8AuHNYt/dwgBzXBTKL2y0UHq9EAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+QAAAAAAAAAAAAAAAAAAAACsI/wGAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
+     ],
+     "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 166
+    }
+   }
+  }
+ ],
+ "assessed": {
+  "status": "ok",
+  "curveAddress": "37pUWRvrfTdikQwfePGnykiqj1iRUkkUxhJkjaVNNZQt",
+  "slot": 474704131,
+  "complete": false,
+  "creator": "2BVJ9ySSETMELvRau5iTEd1HAEGc6FLZn3KtuSVA8Gx7",
+  "isMayhemMode": true,
+  "quoteMint": "So11111111111111111111111111111111111111112",
+  "virtualTokenReserves": "1071795667302397",
+  "virtualQuoteReserves": "12353582695",
+  "realTokenReserves": "791895667302397",
+  "realQuoteReserves": "19421514",
+  "tokenTotalSupply": "1000000000000000",
+  "spotPriceQuote": 1.1526061423715902e-8,
+  "depth": {
+   "kind": "bonding-curve",
+   "realQuoteUi": 0.019421514,
+   "depthUsd": 1.3969428919455846,
+   "usdStatus": "estimated",
+   "solPriceUsd": 71.92760008028131,
+   "solPriceSource": "jupiter-price-v3-lite",
+   "label": "SOL-quoted curve: real reserves are SOL units"
+  },
+  "calls": [
+   {
+    "method": "getAccountInfo",
+    "address": "37pUWRvrfTdikQwfePGnykiqj1iRUkkUxhJkjaVNNZQt",
+    "slot": 474704131
+   }
+  ],
+  "minSlot": 474704131,
+  "maxSlot": 474704131,
+  "slotSpan": 0,
+  "mayhem": {
+   "isMayhemMode": true,
+   "agentPosition": {
+    "annotatedAs": "mayhem-protocol-agent-position",
+    "presentedAsWhale": false,
+    "sharePct": null,
+    "note": "on a Mayhem-mode mint, a ~50% holding attributable to the pump.fun Mayhem protocol agent is the protocol agent’s position, not an independent whale"
+   },
+   "scheduledBurn": {
+    "annotated": true,
+    "note": "Mayhem mode: the protocol agent position is subject to a scheduled 24h burn — annotated as a known future supply event"
+   },
+   "quoteHandling": "SOL-quoted Mayhem curve: depth/price math performed in SOL units"
+  }
+ }
+}

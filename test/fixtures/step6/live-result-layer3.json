@@ -1,0 +1,31 @@
+{
+  "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  "verdict": "succeeded",
+  "verdict_text": "sell simulation succeeded",
+  "layer": 3,
+  "layer_name": "transfer-probe",
+  "cause_class": null,
+  "reason": null,
+  "route": null,
+  "evidence": {
+    "venue": "transfer probe (layer 3, pure RPC)",
+    "tested_amount_raw": "1000000",
+    "holder_account": "9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH",
+    "holder_owner": "51yZyDSnec4xnUv7XLRVYcDyV4x3wUtzrDcRaYbmQU5j",
+    "slot": 474706768,
+    "no_route_found": false,
+    "jupiter_status": "not-tried",
+    "balance_change": {
+      "account": "9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH",
+      "pre_raw": "175887378238713",
+      "post_raw": "175887377238713",
+      "decrease_raw": "1000000"
+    },
+    "logs": [],
+    "err": null
+  },
+  "wording": "A transfer of 1000000 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm out of holder account 9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH simulated successfully at slot 474706768 via the transfer probe (layer 3). This proves only that this account could transfer this amount, at this moment, in simulation. It proves transferability of that account, not DEX sellability: no route was used, no pool was touched, and a real sell, a larger amount, a different account, or a later attempt can still fail — size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass this probe and still block a real exit.",
+  "not_proof": "What a success does NOT prove: that other holders can sell (restrictions can be selective), that a sell will succeed later, that price impact is acceptable, or that liquidity will remain. A successful probe is per-account, per-moment evidence only; it is not a guarantee that this token can be sold in general, by anyone, at any size, at any later time.",
+  "dust": false,
+  "sell_block": null
+}

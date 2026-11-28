@@ -1,0 +1,1 @@
+{"gates":{"defaultFrozen":"block","freezeAuthorityActive":"block","hasPermanentDelegate":"block","mintAuthorityActive":"block","nonTransferable":"block","transfersPaused":"block"},"name":"degen","signals":{"block_at_score":null,"warn_at_score":null},"unknown":"allow"}

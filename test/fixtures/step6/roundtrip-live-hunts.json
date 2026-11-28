@@ -1,0 +1,166 @@
+{
+ "aislop": {
+  "mint": "EMXEhDH67FD92VqgnSygsAp9NoU7DwGG23aXMBeEpump",
+  "kind": "round-trip",
+  "verdict": "unknown",
+  "verdict_text": "unknown",
+  "leg": "buy",
+  "cause_class": "inconclusive",
+  "reason": "no Jupiter route was found for the buy leg; a missing route is recorded, never reported as a failed round trip",
+  "route": null,
+  "round_trip_loss_pct": null,
+  "round_trip_loss_raw": null,
+  "evidence": {
+   "venue": null,
+   "buy": null,
+   "sell": null,
+   "slot": null,
+   "no_route_found": true,
+   "no_route_leg": "buy",
+   "jupiter_status": "no-route",
+   "chaining": {
+    "mode": "independent-simulations-at-matched-amounts",
+    "chained_state": false,
+    "note": "simulateTransaction runs one transaction against current on-chain state; no public RPC mode feeds one simulation's post-state into the next. The sell leg's amount is the buy leg's verified receipt amount, simulated against the holder's current on-chain balance (see sell_precondition)."
+   },
+   "sell_precondition": null
+  },
+  "wording": "The sell probe of 1000000 SOL lamports of input for EMXEhDH67FD92VqgnSygsAp9NoU7DwGG23aXMBeEpump via no venue was inconclusive: no Jupiter route was found for the buy leg; a missing route is recorded, never reported as a failed round trip. No conclusion about this token's sellability is drawn from an inconclusive probe.",
+  "not_proof": "What a success does NOT prove: that other holders can sell (restrictions can be selective), that a sell will succeed later, that price impact is acceptable, or that liquidity will remain. A successful probe is per-account, per-moment evidence only; it is not a guarantee that this token can be sold in general, by anyone, at any size, at any later time.",
+  "dust": false,
+  "sell_block": null
+ },
+ "pdaHolder": {
+  "mint": "55P15koxvyEyzWrNA78rcBPt7Ag5Scn8iFMSY6mxpump",
+  "kind": "round-trip",
+  "verdict": "unknown",
+  "verdict_text": "unknown",
+  "leg": "buy",
+  "cause_class": "inconclusive",
+  "reason": "the simulation failed on lamports/fees for the holder-payer, so the probe could not be paid for in simulation",
+  "route": null,
+  "round_trip_loss_pct": null,
+  "round_trip_loss_raw": null,
+  "evidence": {
+   "venue": "Jupiter route (Pump.fun)",
+   "buy": {
+    "venue": "Jupiter route (Pump.fun)",
+    "in_amount": "1000000",
+    "out_amount": "3828478578",
+    "route_plan": [
+     "Pump.fun"
+    ],
+    "slot": 474726498,
+    "balance_change": null,
+    "err": null
+   },
+   "sell": null,
+   "slot": 474726498,
+   "no_route_found": false,
+   "no_route_leg": null,
+   "jupiter_status": "route-found",
+   "chaining": {
+    "mode": "independent-simulations-at-matched-amounts",
+    "chained_state": false,
+    "note": "simulateTransaction runs one transaction against current on-chain state; no public RPC mode feeds one simulation's post-state into the next. The sell leg's amount is the buy leg's verified receipt amount, simulated against the holder's current on-chain balance (see sell_precondition)."
+   },
+   "sell_precondition": null
+  },
+  "wording": "The sell probe of 1000000 SOL lamports of input for 55P15koxvyEyzWrNA78rcBPt7Ag5Scn8iFMSY6mxpump via Jupiter route (Pump.fun) at slot 474726498 was inconclusive: the simulation failed on lamports/fees for the holder-payer, so the probe could not be paid for in simulation. No conclusion about this token's sellability is drawn from an inconclusive probe.",
+  "not_proof": "What a success does NOT prove: that other holders can sell (restrictions can be selective), that a sell will succeed later, that price impact is acceptable, or that liquidity will remain. A successful probe is per-account, per-moment evidence only; it is not a guarantee that this token can be sold in general, by anyone, at any size, at any later time.",
+  "dust": false,
+  "sell_block": null
+ },
+ "sellFail": {
+  "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  "kind": "round-trip",
+  "verdict": "failed",
+  "verdict_text": "round-trip attempt failed: sell leg: program error during simulation ({\"InstructionError\":[2,{\"Custom\":6024}]})",
+  "leg": "sell",
+  "cause_class": "inconclusive",
+  "reason": "program error during simulation ({\"InstructionError\":[2,{\"Custom\":6024}]})",
+  "route": {
+   "venue": "Jupiter route (1DEX -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell)",
+   "buy": {
+    "input_mint": "So11111111111111111111111111111111111111112",
+    "output_mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    "in_amount": "1000000",
+    "out_amount": "499924",
+    "route_plan": [
+     "1DEX",
+     "Whirlpool"
+    ]
+   },
+   "sell": {
+    "input_mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    "output_mint": "So11111111111111111111111111111111111111112",
+    "in_amount": "499791",
+    "out_amount": "999093",
+    "route_plan": [
+     "Whirlpool"
+    ]
+   }
+  },
+  "round_trip_loss_pct": null,
+  "round_trip_loss_raw": null,
+  "evidence": {
+   "venue": "Jupiter route (1DEX -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell)",
+   "buy": {
+    "venue": "Jupiter route (1DEX -> Whirlpool)",
+    "in_amount": "1000000",
+    "out_amount": "499924",
+    "route_plan": [
+     "1DEX",
+     "Whirlpool"
+    ],
+    "slot": 474726743,
+    "balance_change": {
+     "account": "133aFu7x1kv9n3arWJ1aja9628GQQmZjm59g4iXJWHu",
+     "pre_raw": "10000",
+     "post_raw": "509791",
+     "increase_raw": "499791"
+    },
+    "err": null,
+    "quoted_out_amount": "499924",
+    "receipt_amount": "499791"
+   },
+   "sell": {
+    "venue": "Jupiter route (Whirlpool)",
+    "in_amount": "499791",
+    "out_amount": "999093",
+    "route_plan": [
+     "Whirlpool"
+    ],
+    "slot": 474726746,
+    "balance_change": null,
+    "err": {
+     "InstructionError": [
+      2,
+      {
+       "Custom": 6024
+      }
+     ]
+    }
+   },
+   "slot": 474726746,
+   "no_route_found": false,
+   "no_route_leg": null,
+   "jupiter_status": "route-found",
+   "chaining": {
+    "mode": "independent-simulations-at-matched-amounts",
+    "chained_state": false,
+    "note": "simulateTransaction runs one transaction against current on-chain state; no public RPC mode feeds one simulation's post-state into the next. The sell leg's amount is the buy leg's verified receipt amount, simulated against the holder's current on-chain balance (see sell_precondition)."
+   },
+   "sell_precondition": {
+    "holder_balance_raw": "10000",
+    "sell_amount_raw": "499791",
+    "covered_by_current_balance": false,
+    "note": "the sell leg is simulated against the holder's CURRENT on-chain balance, not against the buy leg's simulated post-state (no public RPC chains simulation state)"
+   }
+  },
+  "wording": "A round trip of 1000000 SOL lamports of input for EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (1DEX -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell) failed in simulation at slot 474726746: the sell leg failed: program error during simulation ({\"InstructionError\":[2,{\"Custom\":6024}]}) (cause class: inconclusive). This proves only that this round trip, of this size, by this account, at this moment, failed in simulation. It is not a finding about any other amount, account, or moment.",
+  "not_proof": "What a success does NOT prove: that other holders can sell (restrictions can be selective), that a sell will succeed later, that price impact is acceptable, or that liquidity will remain. A successful probe is per-account, per-moment evidence only; it is not a guarantee that this token can be sold in general, by anyone, at any size, at any later time.",
+  "dust": false,
+  "sell_block": null
+ }
+}

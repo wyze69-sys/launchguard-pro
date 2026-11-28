@@ -1,0 +1,227 @@
+{
+ "name": "pool-pumpswap-usdc-solquote",
+ "solPrice": {
+  "priceUsd": 71.92760008028131,
+  "source": "jupiter-price-v3-lite"
+ },
+ "supplyRaw": "8418452983648828",
+ "calls": [
+  {
+   "method": "getAccountInfo",
+   "params": [
+    "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+    {
+     "encoding": "base64"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 474704118,
+     "apiVersion": "4.3.0-alpha.2"
+    },
+    "value": {
+     "lamports": 3079775,
+     "data": [
+      "8ZptBBGxbbz/AACsMMF1T3BihLnos89yp5TKMAay450Pa891k9yYKdvEtMb6evO+2606PWXzaqvJdDGxu+TC0vbg5HymAgNFL11hBpuIV/6rgYT7aH9jRhjANdrEOdwa6ztVmKDwAAAAAAF4pA87J9+0qNQ41OUaW7yDdB7NDSCk1OPZ5+dYg1CGIQueH4dredc28RV2l2EKVkjk6f5vSsuYtZuN9QhDo1Fpy/07MUb6tdntkozkw8lXjFE0gjTfbcz3fmZ6u+P9wai1ytwjxgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWkqL+////////////////AAAAAAAAAAAAAOptXQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
+     ],
+     "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 301
+    }
+   }
+  },
+  {
+   "method": "getAccountInfo",
+   "params": [
+    "nML7msD1MiJHxFvhv4po1u6C4KpWr64ugKqc75DMuD2",
+    {
+     "encoding": "jsonParsed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 474704120,
+     "apiVersion": "4.3.2"
+    },
+    "value": {
+     "lamports": 2039284,
+     "data": {
+      "program": "spl-token",
+      "parsed": {
+       "info": {
+        "isNative": false,
+        "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "owner": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+        "state": "initialized",
+        "tokenAmount": {
+         "amount": "2725154038233",
+         "decimals": 6,
+         "uiAmount": 2725154.038233,
+         "uiAmountString": "2725154.038233"
+        }
+       },
+       "type": "account"
+      },
+      "space": 165
+     },
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    }
+   }
+  },
+  {
+   "method": "getAccountInfo",
+   "params": [
+    "EjHirXt2bQd2DDNveagHHCWYzUwtY1iwNbBrV5j84e6j",
+    {
+     "encoding": "jsonParsed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 474704122,
+     "apiVersion": "4.3.0-alpha.2"
+    },
+    "value": {
+     "lamports": 37876353473111,
+     "data": {
+      "program": "spl-token",
+      "parsed": {
+       "info": {
+        "isNative": true,
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+        "rentExemptReserve": {
+         "amount": "1488440",
+         "decimals": 9,
+         "uiAmount": 0.00148844,
+         "uiAmountString": "0.00148844"
+        },
+        "state": "initialized",
+        "tokenAmount": {
+         "amount": "37876351984671",
+         "decimals": 9,
+         "uiAmount": 37876.351984671,
+         "uiAmountString": "37876.351984671"
+        }
+       },
+       "type": "account"
+      },
+      "space": 165
+     },
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    }
+   }
+  }
+ ],
+ "assessed": {
+  "venue": "pumpswap",
+  "poolAddress": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+  "status": "ok",
+  "slot": 474704118,
+  "decoded": {
+   "venue": "pumpswap",
+   "baseMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+   "quoteMint": "So11111111111111111111111111111111111111112",
+   "lpMint": "97w26BXNbjXmigPaaRPcRbuPRnnPV49PFyD3oLiwryg4",
+   "poolBaseTokenAccount": "nML7msD1MiJHxFvhv4po1u6C4KpWr64ugKqc75DMuD2",
+   "poolQuoteTokenAccount": "EjHirXt2bQd2DDNveagHHCWYzUwtY1iwNbBrV5j84e6j",
+   "lpSupply": "8547586591413",
+   "isMayhemMode": false
+  },
+  "vaults": [
+   {
+    "address": "nML7msD1MiJHxFvhv4po1u6C4KpWr64ugKqc75DMuD2",
+    "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "owner": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+    "raw": "2725154038233",
+    "decimals": 6,
+    "ui": 2725154.038233
+   },
+   {
+    "address": "EjHirXt2bQd2DDNveagHHCWYzUwtY1iwNbBrV5j84e6j",
+    "mint": "So11111111111111111111111111111111111111112",
+    "owner": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+    "raw": "37876351984671",
+    "decimals": 9,
+    "ui": 37876.351984671
+   }
+  ],
+  "findings": {
+   "poolHeldSupply": {
+    "line": "pool-held supply",
+    "vaultAddress": "nML7msD1MiJHxFvhv4po1u6C4KpWr64ugKqc75DMuD2",
+    "vaultVerified": true,
+    "rawAmount": "2725154038233",
+    "sharePct": 0.03,
+    "excludedFromConcentrationNumerator": true,
+    "exclusionBasis": "verified pool vault AND verified two-sided quote depth (§A.1)"
+   },
+   "usableLiquidity": {
+    "line": "usable liquidity",
+    "depth": {
+     "venue": "pumpswap",
+     "kind": "constant-product",
+     "mintA": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "mintB": "So11111111111111111111111111111111111111112",
+     "balanceA": {
+      "raw": "2725154038233",
+      "decimals": 6,
+      "ui": 2725154.038233
+     },
+     "balanceB": {
+      "raw": "37876351984671",
+      "decimals": 9,
+      "ui": 37876.351984671
+     },
+     "twoSided": true,
+     "solPriceUsd": 71.92760008028131,
+     "solPriceSource": "jupiter-price-v3-lite",
+     "quoteMint": "So11111111111111111111111111111111111111112",
+     "quoteSide": "B",
+     "depthUsd": 5448710.196106769,
+     "depthSol": 75752.703969342,
+     "usdStatus": "estimated",
+     "estimate": true,
+     "label": "estimate: 2 x SOL balance x SOL/USD",
+     "zeroDepth": false
+    },
+    "twoSidedQuoteDepth": true
+   },
+   "withdrawalControl": {
+    "line": "withdrawal control",
+    "status": "unknown",
+    "reason": "not assessed by the venues/depth layer: LP burn/lock attribution is a separate finding (Step 5); never inferred from depth or program ownership",
+    "lpMint": "97w26BXNbjXmigPaaRPcRbuPRnnPV49PFyD3oLiwryg4"
+   }
+  },
+  "flags": [],
+  "calls": [
+   {
+    "method": "getAccountInfo",
+    "address": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+    "slot": 474704118
+   },
+   {
+    "method": "getAccountInfo",
+    "address": "nML7msD1MiJHxFvhv4po1u6C4KpWr64ugKqc75DMuD2",
+    "slot": 474704120
+   },
+   {
+    "method": "getAccountInfo",
+    "address": "EjHirXt2bQd2DDNveagHHCWYzUwtY1iwNbBrV5j84e6j",
+    "slot": 474704122
+   }
+  ],
+  "minSlot": 474704118,
+  "maxSlot": 474704122,
+  "slotSpan": 4
+ }
+}

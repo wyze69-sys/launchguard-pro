@@ -1,0 +1,1 @@
+{"gates":{"defaultFrozen":"block","freezeAuthorityActive":"block","hasPermanentDelegate":"block","mintAuthorityActive":"block","nonTransferable":"block","transfersPaused":"block"},"name":"strict","signals":{"block_at_score":60,"warn_at_score":30},"unknown":"warn"}

@@ -1,0 +1,92 @@
+{
+ "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+ "kind": "round-trip",
+ "verdict": "succeeded",
+ "verdict_text": "round-trip simulation succeeded: measured round-trip loss -0.0013% on 1000000 SOL lamports of input for EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool -> GoonFi V2 -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell)",
+ "leg": null,
+ "cause_class": null,
+ "reason": null,
+ "route": {
+  "venue": "Jupiter route (Whirlpool -> GoonFi V2 -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell)",
+  "buy": {
+   "input_mint": "So11111111111111111111111111111111111111112",
+   "output_mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+   "in_amount": "1000000",
+   "out_amount": "500296",
+   "route_plan": [
+    "Whirlpool",
+    "GoonFi V2",
+    "Whirlpool"
+   ]
+  },
+  "sell": {
+   "input_mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+   "output_mint": "So11111111111111111111111111111111111111112",
+   "in_amount": "500296",
+   "out_amount": "1000013",
+   "route_plan": [
+    "Whirlpool"
+   ]
+  }
+ },
+ "round_trip_loss_pct": "-0.0013",
+ "round_trip_loss_raw": "-13",
+ "evidence": {
+  "venue": "Jupiter route (Whirlpool -> GoonFi V2 -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell)",
+  "buy": {
+   "venue": "Jupiter route (Whirlpool -> GoonFi V2 -> Whirlpool)",
+   "in_amount": "1000000",
+   "out_amount": "500296",
+   "route_plan": [
+    "Whirlpool",
+    "GoonFi V2",
+    "Whirlpool"
+   ],
+   "slot": 474726764,
+   "balance_change": {
+    "account": "9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH",
+    "pre_raw": "175887378238713",
+    "post_raw": "175887378739009",
+    "increase_raw": "500296"
+   },
+   "err": null,
+   "quoted_out_amount": "500296",
+   "receipt_amount": "500296"
+  },
+  "sell": {
+   "venue": "Jupiter route (Whirlpool)",
+   "in_amount": "500296",
+   "out_amount": "1000013",
+   "route_plan": [
+    "Whirlpool"
+   ],
+   "slot": 474726770,
+   "balance_change": {
+    "account": "9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH",
+    "pre_raw": "175887378238713",
+    "post_raw": "175887377738417",
+    "decrease_raw": "500296"
+   },
+   "err": null
+  },
+  "slot": 474726770,
+  "no_route_found": false,
+  "no_route_leg": null,
+  "jupiter_status": "route-found",
+  "chaining": {
+   "mode": "independent-simulations-at-matched-amounts",
+   "chained_state": false,
+   "note": "simulateTransaction runs one transaction against current on-chain state; no public RPC mode feeds one simulation's post-state into the next. The sell leg's amount is the buy leg's verified receipt amount, simulated against the holder's current on-chain balance (see sell_precondition)."
+  },
+  "sell_precondition": {
+   "holder_balance_raw": "175887378238713",
+   "sell_amount_raw": "500296",
+   "covered_by_current_balance": true,
+   "note": "the sell leg is simulated against the holder's CURRENT on-chain balance, not against the buy leg's simulated post-state (no public RPC chains simulation state)"
+  }
+ },
+ "wording": "A round trip of 1000000 SOL lamports of input for EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool -> GoonFi V2 -> Whirlpool) (buy) / Jupiter route (Whirlpool) (sell) simulated successfully at slot 474726770: the buy leg received 500296 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm and the sell leg sold that full amount back, for a measured round-trip loss of -0.0013%. This proves only that this round trip, of this size, by this account, at this moment, passed. A larger round trip, a round trip by a different account, or a later round trip can still fail — size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass this probe and still block a real exit.",
+ "not_proof": "What a success does NOT prove: that other holders can sell (restrictions can be selective), that a sell will succeed later, that price impact is acceptable, or that liquidity will remain. A successful probe is per-account, per-moment evidence only; it is not a guarantee that this token can be sold in general, by anyone, at any size, at any later time.",
+ "dust": false,
+ "sell_block": null
+}

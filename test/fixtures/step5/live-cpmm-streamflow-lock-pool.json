@@ -1,0 +1,232 @@
+{
+ "recordedAt": "2026-11-27T23:03:38.890Z",
+ "venue": "raydium-cpmm",
+ "pool": "Fir2jxeSr6VygyqmjifzhodCDguKNSXvd4oKpD4LtVuf",
+ "poolAccount": {
+  "context": {
+   "slot": 474727565,
+   "apiVersion": "4.3.0-alpha.2"
+  },
+  "value": {
+   "lamports": 5324400,
+   "data": [
+    "9+3j9dfD3kazIT+6i/nIf6keR4GWKMOD4AvqfpjHoD4DuhBpz8P28wDzMYp0HGrB8gbNhjHKjC49QXqBviF2v2G6dp3Majp6zASIOt16lK+rSkXHjiEpbuI5r6mDaLTfE/QRMPJAqoW3JQeC8Pr9B+S36b6A6cY6JOefCQBRffeAKLfjciKYWXPaRJ0Z+SvUNIcRFkT/m1cpnumR0fQ/NjSMKPAPmmJxBpuIV/6rgYT7aH9jRhjANdrEOdwa6ztVmKDwAAAAAAEazr8n1k/QAZiDMAYKKPpwU3rga5Uk9YYK96fqSWYxOAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpBt324e51j94YQl285GzN2rYa/E2DuQ0n/r35KNihi/ydvIzrv3WbAS2q++Pck5HATsh7MR7nb2YYYkgyirgZsf0ACQkAza8mMgIAAACPRcIAAAAAAIZTCQYAAAAAasFAAAAAAABvGwMCAAAAAECBmWoAAAAASgQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    "base64"
+   ],
+   "owner": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+   "executable": false,
+   "rentEpoch": 18446744073709552000,
+   "space": 637
+  }
+ },
+ "decodedPool": {
+  "venue": "raydium-cpmm",
+  "token0Vault": "EjQBMoeDukUR2iT1nazfRu7vphUL6NVCNdqRXxtUkRcp",
+  "token1Vault": "DKvMk4VQ6g3aKkPdACwxZb4T9TMvPkBM5dVdTM658G8p",
+  "lpMint": "8oEvWaxciLEoCkDTzcUfDkHGzRsast2CQxxkd1c6vFqa",
+  "token0Mint": "So11111111111111111111111111111111111111112",
+  "token1Mint": "2oeSyysAxCh97hnbUsLQus81QcEwu4NgjVcVbrghbZwD"
+ },
+ "calls": {
+  "escrowVaults": {},
+  "sfVaultAccounts": {
+   "context": {
+    "slot": 474727582,
+    "apiVersion": "4.3.0-alpha.2"
+   },
+   "value": [
+    {
+     "lamports": 1855569,
+     "data": [
+      "c9pEnRn5K9Q0hxEWRP+bVyme6ZHR9D82NIwo8A+aYnHjMqN3eFzY0SmsVbtVL0YE+nB47KTFEAy/XqBor8R6eS22Wi8CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "base64"
+     ],
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    }
+   ]
+  },
+  "getTokenSupply": {
+   "context": {
+    "apiVersion": "4.4.2",
+    "slot": 474727566
+   },
+   "value": {
+    "amount": "9431330665",
+    "decimals": 9,
+    "uiAmount": 9.431330665,
+    "uiAmountString": "9.431330665"
+   }
+  },
+  "getTokenLargestAccounts": {
+   "context": {
+    "slot": 474727570,
+    "apiVersion": "4.3.2"
+   },
+   "value": [
+    {
+     "address": "GHtLH7KApJi7iJBdpN9qoVehftmm53j6kexLyyCz9B2g",
+     "uiAmount": 9.384408621,
+     "decimals": 9,
+     "amount": "9384408621",
+     "uiAmountString": "9.384408621"
+    },
+    {
+     "address": "F6TNAFFLgnGMEidAJ3bBsd4Lca5TAqUGWRpbMxesXWDm",
+     "uiAmount": 0.046922043,
+     "decimals": 9,
+     "amount": "46922043",
+     "uiAmountString": "0.046922043"
+    },
+    {
+     "address": "5A7tXRrLXBTQHyoh1TbnYmyy7hgQUtDvT92EyeYVdrHb",
+     "uiAmount": 1e-9,
+     "decimals": 9,
+     "amount": "1",
+     "uiAmountString": "0.000000001"
+    }
+   ]
+  },
+  "getMultipleAccounts": {
+   "context": {
+    "slot": 474727572,
+    "apiVersion": "4.3.2"
+   },
+   "value": [
+    {
+     "lamports": 1855569,
+     "data": [
+      "c9pEnRn5K9Q0hxEWRP+bVyme6ZHR9D82NIwo8A+aYnHjMqN3eFzY0SmsVbtVL0YE+nB47KTFEAy/XqBor8R6eS22Wi8CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "base64"
+     ],
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    },
+    {
+     "lamports": 1855569,
+     "data": [
+      "c9pEnRn5K9Q0hxEWRP+bVyme6ZHR9D82NIwo8A+aYnFB5eUdZkNG2vQIvDylTSn/FzLDH0kb2wKQTb24eoxwwjv5ywIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "base64"
+     ],
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    },
+    {
+     "lamports": 2039280,
+     "data": [
+      "c9pEnRn5K9Q0hxEWRP+bVyme6ZHR9D82NIwo8A+aYnEA8zGKdBxqwfIGzYYxyowuPUF6gb4hdr9hunadzGo6egEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "base64"
+     ],
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 165
+    }
+   ]
+  },
+  "incineratorAccounts": {
+   "context": {
+    "slot": 474727574,
+    "apiVersion": "4.3.2"
+   },
+   "value": []
+  },
+  "jupiterEscrows": [],
+  "streamflowEscrows": [
+   {
+    "pubkey": "75dpmgvZZ6JZ2KpBa6yFYYx4MNouHz3ucWbv7TDVNhdq",
+    "account": {
+     "lamports": 7802256,
+     "data": [
+      "BAAAAAAAAAAEKJehagAAAAAAAAAAAAAAAAAAAAAAAAAAkXKBbAAAAAAAAAAAAAAAAADzMYp0HGrB8gbNhjHKjC49QXqBviF2v2G6dp3Majp6PcTDgD+dX0nNd0CiHr78Iizj9TYcLzaxsz2X8c4j26YA8zGKdBxqwfIGzYYxyowuPUF6gb4hdr9hunadzGo6ej3Ew4A/nV9JzXdAoh6+/CIs4/U2HC82sbM9l/HOI9umc9pEnRn5K9Q0hxEWRP+bVyme6ZHR9D82NIwo8A+aYnHjMqN3eFzY0SmsVbtVL0YE+nB47KTFEAy/XqBor8R6eUHl5R1mQ0ba9Ai8PKVNKf8XMsMfSRvbApBNvbh6jHDC0WlU8WRcpKC9TrvAmU6K2+sUnxh68absTtja/Abb56g7+csCAAAAADv5ywIAAAAAAAAAPwDzMYp0HGrB8gbNhjHKjC49QXqBviF2v2G6dp3Majp6PcTDgD+dX0nNd0CiHr78Iizj9TYcLzaxsz2X8c4j26YAAAAAAAAAAAAAAAAAAAAAAAAAAJBygWwAAAAALbZaLwIAAAABAAAAAAAAAC22Wi8CAAAAkHKBbAAAAAAstlovAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAaIkJAYCy5g4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "base64"
+     ],
+     "owner": "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m",
+     "executable": false,
+     "rentEpoch": 18446744073709552000,
+     "space": 1104
+    }
+   }
+  ]
+ },
+ "liveClassification": {
+  "locked": {
+   "raw": "9384408621",
+   "basisPoints": 9950,
+   "percent": "99.50",
+   "locker": "streamflow",
+   "locks": [
+    {
+     "locker": "streamflow",
+     "lockerProgram": "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m",
+     "escrow": "75dpmgvZZ6JZ2KpBa6yFYYx4MNouHz3ucWbv7TDVNhdq",
+     "recipient": "14i5jSRPnQPpo4xxLW3HCFk3Ev4NnBqE3Sh3qc8dUoQu",
+     "creator": "14i5jSRPnQPpo4xxLW3HCFk3Ev4NnBqE3Sh3qc8dUoQu",
+     "vaultAccounts": [
+      "GHtLH7KApJi7iJBdpN9qoVehftmm53j6kexLyyCz9B2g"
+     ],
+     "vaultBalanceRaw": "9384408621",
+     "stateTotalLockedRaw": "9384408621",
+     "stateClaimedRaw": "0",
+     "stateRemainingRaw": "9384408621",
+     "cliffTime": 1820422800,
+     "finalUnlockTime": 1820422801,
+     "status": "active",
+     "lockedRaw": "9384408621",
+     "balanceShortfall": false,
+     "unlocksInSeconds": 24602186
+    }
+   ]
+  },
+  "incineratorPercent": "0.00",
+  "sumCheck": {
+   "bucketsRawSum": "9431330665",
+   "supplyRaw": "9431330665",
+   "equalsSupply": true,
+   "observedExceedsSupply": false
+  },
+  "slots": {
+   "calls": [
+    {
+     "method": "getTokenSupply",
+     "slot": 474727566
+    },
+    {
+     "method": "getTokenLargestAccounts",
+     "slot": 474727570
+    },
+    {
+     "method": "getMultipleAccounts",
+     "slot": 474727572
+    },
+    {
+     "method": "getTokenAccountsByOwner",
+     "slot": 474727574
+    },
+    {
+     "method": "getProgramAccounts",
+     "slot": null
+    },
+    {
+     "method": "getProgramAccounts",
+     "slot": null
+    },
+    {
+     "method": "getMultipleAccounts",
+     "slot": 474727582
+    }
+   ],
+   "span": [
+    474727566,
+    474727582
+   ],
+   "slotSpan": 16
+  }
+ }
+}

@@ -1,0 +1,40 @@
+{
+  "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  "verdict": "succeeded",
+  "verdict_text": "sell simulation succeeded",
+  "layer": 2,
+  "layer_name": "full-sell-simulation",
+  "cause_class": null,
+  "reason": null,
+  "route": {
+    "venue": "Jupiter route (Whirlpool) to SOL",
+    "input_mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    "output_mint": "So11111111111111111111111111111111111111112",
+    "in_amount": "1000000",
+    "out_amount": "1949171",
+    "route_plan": [
+      "Whirlpool"
+    ]
+  },
+  "evidence": {
+    "venue": "Jupiter route (Whirlpool) to SOL",
+    "tested_amount_raw": "1000000",
+    "holder_account": "9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH",
+    "holder_owner": "51yZyDSnec4xnUv7XLRVYcDyV4x3wUtzrDcRaYbmQU5j",
+    "slot": 474706764,
+    "no_route_found": false,
+    "jupiter_status": "route-found",
+    "balance_change": {
+      "account": "9HSgJUDbGigu6Qj1ya1yuwGqg8CAatEMra8sWwDRA7rH",
+      "pre_raw": "175887378238713",
+      "post_raw": "175887377238713",
+      "decrease_raw": "1000000"
+    },
+    "logs": [],
+    "err": null
+  },
+  "wording": "A sell of 1000000 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool) to SOL simulated successfully at slot 474706764. This proves only that this sell, of this size, by this account, at this moment, passed. A larger sell, a sell by a different account, or a later sell can still fail — size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass this probe and still block a real exit.",
+  "not_proof": "What a success does NOT prove: that other holders can sell (restrictions can be selective), that a sell will succeed later, that price impact is acceptable, or that liquidity will remain. A successful probe is per-account, per-moment evidence only; it is not a guarantee that this token can be sold in general, by anyone, at any size, at any later time.",
+  "dust": false,
+  "sell_block": null
+}
