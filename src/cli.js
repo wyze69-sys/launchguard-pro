@@ -555,6 +555,7 @@ async function main(argv) {
       endpoint,
       cluster,
       policy,
+      blacklist,
       statePath: args.state ?? DEFAULT_STATE_PATH,
       ...(args.webhook ? { webhook: args.webhook } : {}),
       ...(args.discord ? { discordWebhook: args.discord } : {}),

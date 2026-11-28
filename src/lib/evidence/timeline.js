@@ -144,7 +144,7 @@ export function buildTimeline(state, mint, options = {}) {
     const curr = reportObs[i];
     let candidates = [];
     try {
-      candidates = computeCandidates(prev, curr, mint);
+      candidates = computeCandidates(prev, curr, mint, parseTime(curr.timestamp) ?? Date.now());
     } catch {
       candidates = [];
     }

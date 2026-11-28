@@ -67,7 +67,7 @@ import {
   classifyEndpoint,
   SCHEMA_VERSION,
 } from "../scoring/gate.js";
-import { fetchGateFacts } from "../chain/batchfetch.js";
+import { fetchGateFacts, extractParsedExtensions } from "../chain/batchfetch.js";
 import { createFactCache, restoreFactCache, FACT_CLASS } from "../chain/factcache.js";
 import { scoreMint } from "../risk.js";
 import { assessConfidence, digestReport } from "../report.js";
@@ -340,13 +340,16 @@ export function computeCandidates(prev, curr, mint, nowMs = Date.now()) {
   }
   const prevFlags = new Set(prev.flagKeys ?? []);
   for (const flag of curr.flags ?? []) {
-    if (flag.severity === "high" && !prevFlags.has(flag.key)) {
+    if ((flag.severity === "high" || flag.severity === "gate") && !prevFlags.has(flag.key)) {
+      const headline = flag.severity === "gate"
+        ? `${shortMint(mint)} triggered a Class-1 BLOCK gate: ${flag.key}`
+        : `${shortMint(mint)} gained a high-severity flag: ${flag.key}`;
       add(
         `new-high-flag:${flag.key}`,
         `new-high-flag:${flag.key}`,
         "new-high-severity-flag",
-        `${shortMint(mint)} gained a high-severity flag: ${flag.key}`,
-        `Flag ${flag.key} (severity high, ${flag.points} points) was not present in the previous observation.`,
+        headline,
+        `Flag ${flag.key} (severity ${flag.severity}, ${flag.points} points) was not present in the previous observation.`,
         null,
         flag.key,
       );
@@ -385,7 +388,7 @@ export function computeCandidates(prev, curr, mint, nowMs = Date.now()) {
   }
   const lockExp = curr.lpSummary?.lockExpiresAt ? Date.parse(curr.lpSummary.lockExpiresAt) : null;
   const prevLockExp = prev.lpSummary?.lockExpiresAt ? Date.parse(prev.lpSummary.lockExpiresAt) : null;
-  const within = (t) => t !== null && Number.isFinite(t) && t - nowMs <= LOCK_EXPIRY_WINDOW_MS && t >= nowMs - LOCK_EXPIRY_WINDOW_MS;
+  const within = (t) => t !== null && Number.isFinite(t) && t >= nowMs && t - nowMs <= LOCK_EXPIRY_WINDOW_MS;
   if (within(lockExp) && !within(prevLockExp)) {
     add(
       "lp-lock-expiring",
@@ -440,7 +443,7 @@ export function candidatePersists(pending, curr, nowMs = Date.now()) {
       return Math.abs(delta) >= SCORE_MOVEMENT_THRESHOLD && Math.sign(delta) === Math.sign(pending.to - pending.from);
     }
     case "new-high-severity-flag":
-      return (curr.flags ?? []).some((f) => f.key === pending.to && f.severity === "high");
+      return (curr.flags ?? []).some((f) => f.key === pending.to && (f.severity === "high" || f.severity === "gate"));
     case "authority-flip": {
       const factKey = pending.candidateKey.slice("authority:".length);
       return curr.facts?.[factKey] === pending.to;
@@ -449,7 +452,7 @@ export function candidatePersists(pending, curr, nowMs = Date.now()) {
       return lpBucketOf(curr.lpSummary) === pending.to;
     case "lp-lock-expiring": {
       const t = curr.lpSummary?.lockExpiresAt ? Date.parse(curr.lpSummary.lockExpiresAt) : null;
-      return t !== null && Number.isFinite(t) && t - nowMs <= LOCK_EXPIRY_WINDOW_MS && t >= nowMs - LOCK_EXPIRY_WINDOW_MS;
+      return t !== null && Number.isFinite(t) && t >= nowMs && t - nowMs <= LOCK_EXPIRY_WINDOW_MS;
     }
     case "sell-verdict-change":
       return (curr.sellVerdict?.status ?? "not-checked") === pending.to;
@@ -566,7 +569,7 @@ function parseAmountBig(value) {
 // fact-class cache; only volatile facts are re-read. Returns a
 // gate-shaped report object, or null when the cheap path does not
 // apply (caller falls back to the full gate path).
-async function steadyStateScan(mint, { transport, cache, entry, policy, cluster, now }) {
+async function steadyStateScan(mint, { transport, cache, entry, policy, cluster, now, blacklist = null }) {
   const programId = cache.get(mint, FACT_CLASS.IMMUTABLE, "programId");
   const extensions = cache.get(mint, FACT_CLASS.IMMUTABLE, "extensions");
   if (programId === undefined || extensions === undefined || !entry.pools.length) return null;
@@ -642,6 +645,13 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
     venues: {},
   };
 
+  // Token-2022 extension presence is cached, but mutable extension state
+  // (pausable, fees, hook, defaultAccountState) must come from fresh info.
+  const freshParsed = extractParsedExtensions(info, programId);
+  const activeExtensions = freshParsed ? freshParsed.extensions : extensions;
+  const scaledUiAmountConfig = freshParsed ? freshParsed.scaledUiAmountConfig : null;
+  const blacklisted = blacklist instanceof Set ? blacklist.has(mint) : false;
+
   const facts = {
     mintAuthorityActive: info.mintAuthority ? true : info.mintAuthority === null ? false : null,
     freezeAuthorityActive: info.freezeAuthority ? true : info.freezeAuthority === null ? false : null,
@@ -655,12 +665,12 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
     ...(largestFailed ? { largestAccountsUnavailable: true } : {}),
     supplyUi: supplyUiFromRaw(totalRaw, decimals),
     programId,
-    extensions,
-    scaledUiAmountConfig: null,
+    extensions: activeExtensions,
+    scaledUiAmountConfig,
     liquidity,
   };
   const result = scoreMint(facts);
-  const { decision, reasons } = evaluateVerdict({ result, policy, blacklisted: false });
+  const { decision, reasons } = evaluateVerdict({ result, policy, blacklisted });
   const headline = formatVerdictLine({ decision, result, reasons });
   const confidence = assessConfidence(facts);
   return {
@@ -679,7 +689,7 @@ async function steadyStateScan(mint, { transport, cache, entry, policy, cluster,
     gate: result.gate,
     gates_fired: result.gatesFired,
     flags: result.flags,
-    blacklist: { listed: false },
+    blacklist: { listed: blacklisted },
     confidence,
     facts: {
       mint_authority_active: facts.mintAuthorityActive,
@@ -824,6 +834,9 @@ export async function runWatch(mints, options = {}) {
   const cluster = options.cluster ?? "mainnet-beta";
   const policy = options.policy ?? resolvePolicy();
   const statePath = options.statePath ?? DEFAULT_STATE_PATH;
+  const blacklist = options.blacklist instanceof Set
+    ? options.blacklist
+    : new Set(Array.isArray(options.blacklist) ? options.blacklist : []);
 
   let state = options.state ?? null;
   try {
@@ -871,7 +884,7 @@ export async function runWatch(mints, options = {}) {
     let scanPath = "full";
     if (!options.fullScan && baseline && baseline.lpSummary?.status === "detected") {
       try {
-        report = await steadyStateScan(mint, { transport: counting, cache, entry, policy, cluster, now });
+        report = await steadyStateScan(mint, { transport: counting, cache, entry, policy, cluster, now, blacklist });
         if (report) scanPath = "steady-state";
       } catch {
         report = null; // fall through to the full path, which classifies the error
@@ -884,6 +897,7 @@ export async function runWatch(mints, options = {}) {
         endpoint: options.endpoint ?? null,
         cluster,
         policy,
+        blacklist,
         cache,
         maxRetries: options.maxRetries ?? 3,
         backoffBaseMs: options.backoffBaseMs ?? 500,

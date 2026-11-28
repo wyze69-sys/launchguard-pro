@@ -650,6 +650,27 @@ function normalizeParsedInfo(parsedInfo) {
   return changed ? { ...parsedInfo, extensions } : parsedInfo;
 }
 
+/**
+ * Re-extract Token / Token-2022 extension facts directly from a freshly fetched
+ * jsonParsed mint info object without extra RPC calls.
+ */
+export function extractParsedExtensions(parsedInfo, owner, currentEpoch = null) {
+  if (!parsedInfo) return null;
+  if (owner === TOKEN_PROGRAM_ID) {
+    return {
+      extensions: extractExtensions(parsedInfo, owner, currentEpoch),
+      scaledUiAmountConfig: null,
+    };
+  }
+  if (!Array.isArray(parsedInfo.extensions)) return null;
+  const normalizedInfo = normalizeParsedInfo(parsedInfo);
+  const scaledEntry = parsedInfo.extensions.find((e) => e && e.extension === "scaledUiAmountConfig");
+  return {
+    extensions: extractExtensions(normalizedInfo, owner, currentEpoch),
+    scaledUiAmountConfig: scaledEntry ? scaledUiFromParsedState(scaledEntry.state) : null,
+  };
+}
+
 // Which extracted-fact fields each extension name owns. Used to name
 // ONLY the genuinely differing extensions when the name sets agree
 // but fact values differ (LB-2: the previous rule named every shared
