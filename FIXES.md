@@ -378,3 +378,44 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
 - **Post-fix result & Windows totals:**
   - `node --test "test/*.test.js"`: **538 tests, 538 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Prompt 9c — §A.1 Depth (\$10,000) and Sellsim Dust (\$100) Thresholds
+
+- **Constants added (single named constant each; value appears once in source):**
+  - `CONCENTRATION_EXCLUSION_MIN_DEPTH_USD = 10_000` exported in `src/lib/venues/venues.js` line 42 (resolving Item 1 / §A.1 concentration-exclusion floor).
+  - `DUST_PROBE_THRESHOLD_USD = 100` exported in `src/lib/checks/sellsim.js` line 39 (resolving deferred C5 / Item 2 dust threshold).
+- **Changed:**
+  - `src/lib/venues/venues.js` (`assessPool`): §A.1 concentration exclusion (`excludedFromConcentrationNumerator`) now requires a verified pool vault AND verified two-sided quote depth with finite `depthUsd >= CONCENTRATION_EXCLUSION_MIN_DEPTH_USD`. Below threshold (or when `depthUsd` is `null`), `excludedFromConcentrationNumerator` is `false` (holdings stay in the numerator), and `poolHeldSupply.line` / `exclusionBasis` state the measured USD depth (or unknown USD depth) alongside the `$10,000` threshold. When exclusion fires, `exclusionBasis` names both the measured USD depth and the `$10,000` minimum threshold. JSON keys on `poolHeldSupply` are unchanged.
+  - `src/lib/checks/sellsim.js` (`estimateProbeUsdValue`, `probeSizeLabel`, `runSellSimulation`, `runRoundTripSimulation`, and wording builders): values the probe's gross input value before fees and impact (`USDC_MINT`/`USDT_MINT` gross raw / `1e6`, explicit `inputPriceUsd`, `SOL_MINT` with `solPriceUsd`, or `quote.swapUsdValue`). When known and `< $100`, sets `result.dust = true` and labels `"(dust-size probe)"` in `wording` and `verdict_text`. When `>= $100` (without `--dust`), omits any dust or unknown label. When unpriceable (`null`), keeps `result.dust = false` (unless `--dust`) and includes the token amount plus `"(probe value unknown)"`. Explicit `--dust` still forces the dust label at any dollar size. JSON v1 keys are unchanged.
+- **Repro results (after implementation):**
+  - Item 1 withheld (`$1.51`): `excludedFromConcentrationNumerator: false`, `quoteDepthUsd: 1.51`, `line: "pool-held supply, exclusion withheld (verified quote depth $1.51 is below $10,000 minimum)"`, `exclusionBasis: "not excluded: verified two-sided quote depth is $1.51, below the $10,000 minimum threshold (§A.1)"`.
+  - Item 1 fires at exact boundary (`$10,000.00`) & live Pool A (`$14,487,778.70`): `excludedFromConcentrationNumerator: true`, `line: "pool-held supply"`, `exclusionBasis: "verified pool vault AND verified two-sided quote depth of $10,000.00 (>= $10,000 minimum threshold, §A.1)"` (Pool A: `"verified pool vault AND verified two-sided quote depth of $14,487,778.70 (>= $10,000 minimum threshold, §A.1)"`).
+  - Item 2 dust (`$12.50` `swapUsdValue`): `dust: true`, `wording`: `"A sell of 1000 base units of Tkn1111111111111111111111111111111111111112 via Jupiter route (Whirlpool) to SOL simulated successfully at slot 888 (dust-size probe). ..."`
+  - Item 2 non-dust (`$100.00` `swapUsdValue`): `dust: false`, `wording`: `"A sell of 1000000 base units of Tkn1111111111111111111111111111111111111112 via Jupiter route (Whirlpool) to SOL simulated successfully at slot 888. ..."`
+  - Item 2 value-unknown (unpriceable quote without `swapUsdValue`): `dust: false`, `wording`: `"A sell of 1000000 base units of Tkn1111111111111111111111111111111111111112 via Jupiter route (Whirlpool) to SOL simulated successfully at slot 888 (probe value unknown). ..."`
+- **Pre-authorized Test Pin Updates:**
+  1. `test/step4-depth.test.js:480–483` (`R3-F2`, `solPriceUsd: null` -> `depthUsd: null`, cannot verify `$10,000` minimum):
+     - Before:
+       `assert.equal(phs.excludedFromConcentrationNumerator, true);`
+       `assert.equal(phs.line, 'pool-held supply');`
+       `assert.equal(phs.exclusionBasis, 'verified pool vault AND verified two-sided quote depth (§A.1)');`
+     - After:
+       `assert.equal(phs.excludedFromConcentrationNumerator, false);`
+       `assert.equal(phs.line, 'pool-held supply, exclusion withheld (USD quote depth unknown; cannot verify $10,000 minimum)');`
+       `assert.equal(phs.exclusionBasis, 'not excluded: verified two-sided quote depth in SOL only (USD depth unknown; cannot verify $10,000 minimum threshold, §A.1)');`
+  2. `test/step4-depth.test.js:545–546` (`Item5 DBC`, `depthUsd: 700` `< $10,000`):
+     - Before:
+       `assert.equal(phs.excludedFromConcentrationNumerator, true, 'Item 5 change: verified non-migrated DBC depth supports the §A.1 exclusion');`
+       `assert.equal(phs.line, 'pool-held supply');`
+     - After:
+       `assert.equal(phs.excludedFromConcentrationNumerator, false, 'depth is $700.00 (< $10,000 minimum), so §A.1 exclusion is withheld');`
+       `assert.equal(phs.line, 'pool-held supply, exclusion withheld (verified quote depth $700.00 is below $10,000 minimum)');`
+  3. `test/audit-e2-cli-strict.test.js:57` (`GOLDENS.sellsim_basic` — `1 WIF` `swapUsdValue < $100`):
+     - Before (`dust`, `verdict_text`, `wording`): `"dust":false`, `"A sell of 1000000 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool) to SOL simulated successfully at slot 999. This proves only ..."`
+     - After (`dust`, `verdict_text`, `wording`): `"dust":true`, `"A sell of 1000000 base units of EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm via Jupiter route (Whirlpool) to SOL simulated successfully at slot 999 (dust-size probe). This proves only ..."`
+- **Pre-fix failure evidence (`node --test test/prompt9c-thresholds.test.js` at `2d9f724`):** 5 failed, 0 passed out of 5 tests (`CONCENTRATION_EXCLUSION_MIN_DEPTH_USD` missing, `$1.51` excluded `true !== false`, `$10,000` missing basis threshold, `DUST_PROBE_THRESHOLD_USD` missing, `$12.50` `dust: false !== true`).
+- **Post-fix result & Windows totals:**
+  - `node --test "test/*.test.js"`: **543 tests, 543 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.

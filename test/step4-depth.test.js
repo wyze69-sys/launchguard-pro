@@ -477,10 +477,10 @@ test('R3-F2: two-sided WSOL PumpSwap pool with SOL/USD price UNAVAILABLE -> excl
   assert.ok(approx(d.depthSol, f.assessed.findings.usableLiquidity.depth.depthSol, 1e-9), 'same SOL-units depth as the priced live recording');
   assert.equal(out.findings.usableLiquidity.twoSidedQuoteDepth, true, 'two-sidedness is a property of the verified vault balances, not of price convertibility');
   const phs = out.findings.poolHeldSupply;
-  assert.equal(phs.excludedFromConcentrationNumerator, true);
-  assert.equal(phs.line, 'pool-held supply');
+  assert.equal(phs.excludedFromConcentrationNumerator, false);
+  assert.equal(phs.line, 'pool-held supply, exclusion withheld (USD quote depth unknown; cannot verify $10,000 minimum)');
   assert.equal(phs.quoteDepthUsd, null, 'quoteDepthUsd honestly null/unknown, never invented');
-  assert.equal(phs.exclusionBasis, 'verified pool vault AND verified two-sided quote depth (§A.1)');
+  assert.equal(phs.exclusionBasis, 'not excluded: verified two-sided quote depth in SOL only (USD depth unknown; cannot verify $10,000 minimum threshold, §A.1)');
 });
 
 test('scanVenues: scaled-UI config surfaced verbatim; evidence carries slot span', async () => {
@@ -542,8 +542,8 @@ test('Item5 DBC: non-migrated, reserves cross-check -> depth = actual quote vaul
   assert.equal(d.dbc.isMigrated, false);
   assert.equal(out.findings.usableLiquidity.twoSidedQuoteDepth, true);
   const phs = out.findings.poolHeldSupply;
-  assert.equal(phs.excludedFromConcentrationNumerator, true, 'Item 5 change: verified non-migrated DBC depth supports the §A.1 exclusion');
-  assert.equal(phs.line, 'pool-held supply');
+  assert.equal(phs.excludedFromConcentrationNumerator, false, 'depth is $700.00 (< $10,000 minimum), so §A.1 exclusion is withheld');
+  assert.equal(phs.line, 'pool-held supply, exclusion withheld (verified quote depth $700.00 is below $10,000 minimum)');
   assert.equal(out.flags.length, 0);
 });
 

@@ -35,9 +35,51 @@ import { findProgramAddress } from "../chain/pda.js";
 export const JUPITER_LITE_BASE = "https://lite-api.jup.ag/swap/v1";
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+export const DUST_PROBE_THRESHOLD_USD = 100;
 export const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 export const ATA_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+
+function parsePositiveNumber(v) {
+  const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function estimateProbeUsdValue({
+  inputMint = null,
+  amountRaw = null,
+  decimals = null,
+  quote = null,
+  inputPriceUsd = null,
+  solPriceUsd = null,
+} = {}) {
+  const rawNum = parsePositiveNumber(amountRaw);
+  if (rawNum !== null && (inputMint === USDC_MINT || inputMint === USDT_MINT)) {
+    return rawNum / 1e6;
+  }
+  const priceUsd = parsePositiveNumber(inputPriceUsd);
+  if (rawNum !== null && priceUsd !== null && Number.isInteger(decimals) && decimals >= 0) {
+    return (rawNum / 10 ** decimals) * priceUsd;
+  }
+  const solUsd = parsePositiveNumber(solPriceUsd);
+  if (rawNum !== null && inputMint === SOL_MINT && solUsd !== null) {
+    return (rawNum / 1e9) * solUsd;
+  }
+  const swapUsd = parsePositiveNumber(quote?.swapUsdValue);
+  if (swapUsd !== null) return swapUsd;
+  return null;
+}
+
+function probeSizeLabel({ dust = false, probeValueUsd = undefined } = {}) {
+  if (dust || (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD)) {
+    return " (dust-size probe)";
+  }
+  if (probeValueUsd === null) {
+    return " (probe value unknown)";
+  }
+  return "";
+}
 
 /** The §1(b) block that accompanies every sell section. */
 export const WHAT_SUCCESS_DOES_NOT_PROVE =
@@ -62,11 +104,11 @@ const CAUSE_CLASS_LABELS = {
  * The §A.2 amount-scoped success wording (shape verbatim from §A.2,
  * parameters filled from the actual probe).
  */
-export function successWording({ amount, venue, slot, dust = false }) {
-  const dustLabel = dust ? " (dust-size probe)" : "";
+export function successWording({ amount, venue, slot, dust = false, probeValueUsd = undefined }) {
+  const sizeLabel = probeSizeLabel({ dust, probeValueUsd });
   const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `A sell of ${amount} via ${venue} simulated successfully${slotPart}${dustLabel}. ` +
+    `A sell of ${amount} via ${venue} simulated successfully${slotPart}${sizeLabel}. ` +
     "This proves only that this sell, of this size, by this account, at this moment, passed. " +
     "A larger sell, a sell by a different account, or a later sell can still fail — " +
     "size-selective or later-activated restrictions (transfer hooks, freeze, pause) can pass " +
@@ -77,12 +119,12 @@ export function successWording({ amount, venue, slot, dust = false }) {
 /** §A.2 amount-scoped wording for the layer-3 transfer probe: the
  *  layer is named and its limit (transferability, not DEX
  *  sellability) is stated in the wording itself. */
-export function transferSuccessWording({ amount, holderAccount, slot, dust = false }) {
-  const dustLabel = dust ? " (dust-size probe)" : "";
+export function transferSuccessWording({ amount, holderAccount, slot, dust = false, probeValueUsd = undefined }) {
+  const sizeLabel = probeSizeLabel({ dust, probeValueUsd });
   const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
     `A transfer of ${amount} out of holder account ${holderAccount} simulated successfully` +
-    `${slotPart} via the transfer probe (layer 3)${dustLabel}. This proves only that this ` +
+    `${slotPart} via the transfer probe (layer 3)${sizeLabel}. This proves only that this ` +
     "account could transfer this amount, at this moment, in simulation. It proves " +
     "transferability of that account, not DEX sellability: no route was used, no pool was " +
     "touched, and a real sell, a larger amount, a different account, or a later attempt can " +
@@ -92,23 +134,23 @@ export function transferSuccessWording({ amount, holderAccount, slot, dust = fal
 }
 
 /** §A.2 amount-scoped failure wording, classified by cause class. */
-export function failureWording({ amount, venue, slot, reason, causeClass, dust = false }) {
-  const dustLabel = dust ? " (dust-size probe)" : "";
+export function failureWording({ amount, venue, slot, reason, causeClass, dust = false, probeValueUsd = undefined }) {
+  const sizeLabel = probeSizeLabel({ dust, probeValueUsd });
   const cls = CAUSE_CLASS_LABELS[causeClass] ?? "inconclusive";
   const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `A sell of ${amount} via ${venue} failed in simulation${slotPart}${dustLabel}: ` +
+    `A sell of ${amount} via ${venue} failed in simulation${slotPart}${sizeLabel}: ` +
     `${reason} (cause class: ${cls}). This proves only that this sell, of this size, by this ` +
     "account, at this moment, failed in simulation. It is not a finding about any other " +
     "amount, account, or moment."
   );
 }
 
-export function unknownWording({ amount, venue, slot, reason, dust = false }) {
-  const dustLabel = dust ? " (dust-size probe)" : "";
+export function unknownWording({ amount, venue, slot, reason, dust = false, probeValueUsd = undefined }) {
+  const sizeLabel = probeSizeLabel({ dust, probeValueUsd });
   const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `The sell probe of ${amount} via ${venue}${slotPart} was inconclusive${dustLabel}: ` +
+    `The sell probe of ${amount} via ${venue}${slotPart} was inconclusive${sizeLabel}: ` +
     `${reason}. No conclusion about this token's sellability is drawn from an inconclusive probe.`
   );
 }
@@ -551,16 +593,19 @@ function baseResult(mint, holder, amountRaw, dust) {
   };
 }
 
-function finishSuccess(result, { venue, slot, wording }) {
+function finishSuccess(result, { venue, slot, wording, probeValueUsd = undefined }) {
   result.verdict = "succeeded";
   result.verdict_text = wording;
   result.evidence.venue = venue;
   result.evidence.slot = slot;
+  if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+    result.dust = true;
+  }
   result.wording = wording;
   return result;
 }
 
-function finishFailure(result, { venue, slot, reason, causeClass, err, logs }) {
+function finishFailure(result, { venue, slot, reason, causeClass, err, logs, probeValueUsd = undefined }) {
   result.verdict = "failed";
   result.verdict_text = `sell attempt failed: ${reason}`;
   result.cause_class = causeClass;
@@ -569,6 +614,9 @@ function finishFailure(result, { venue, slot, reason, causeClass, err, logs }) {
   result.evidence.slot = slot;
   result.evidence.err = err ?? null;
   result.evidence.logs = (logs ?? []).slice(-10);
+  if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+    result.dust = true;
+  }
   result.wording = failureWording({
     amount: result.evidence.tested_amount_label ?? result.evidence.tested_amount_raw,
     venue,
@@ -576,6 +624,7 @@ function finishFailure(result, { venue, slot, reason, causeClass, err, logs }) {
     reason,
     causeClass,
     dust: result.dust,
+    probeValueUsd,
   });
   if (causeClass === CAUSE_CLASSES.CONFIRMED_RESTRICTION) {
     // §10.2: a BLOCKED probe (confirmed-restriction class) is a
@@ -590,7 +639,7 @@ function finishFailure(result, { venue, slot, reason, causeClass, err, logs }) {
   return result;
 }
 
-function finishUnknown(result, { venue, slot = null, reason, err = null, logs = [] }) {
+function finishUnknown(result, { venue, slot = null, reason, err = null, logs = [], probeValueUsd = undefined }) {
   result.verdict = "unknown";
   result.cause_class = CAUSE_CLASSES.INCONCLUSIVE;
   result.reason = reason;
@@ -598,12 +647,16 @@ function finishUnknown(result, { venue, slot = null, reason, err = null, logs = 
   result.evidence.slot = slot;
   result.evidence.err = err;
   result.evidence.logs = (logs ?? []).slice(-10);
+  if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+    result.dust = true;
+  }
   result.wording = unknownWording({
     amount: result.evidence.tested_amount_label ?? result.evidence.tested_amount_raw,
     venue: venue ?? "no venue",
     slot,
     reason,
     dust: result.dust,
+    probeValueUsd,
   });
   result.verdict_text = result.wording;
   return result;
@@ -668,6 +721,17 @@ export async function runSellSimulation(mint, options = {}) {
   const result = baseResult(mint, holder, amount, dust);
   const amountLabel = `${amount} base units of ${mint}`;
   result.evidence.tested_amount_label = amountLabel;
+  let probeValueUsd = estimateProbeUsdValue({
+    inputMint: mint,
+    amountRaw: amount,
+    decimals,
+    quote: null,
+    inputPriceUsd: options.inputPriceUsd ?? null,
+    solPriceUsd: options.solPriceUsd ?? null,
+  });
+  if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+    result.dust = true;
+  }
   if (holderSource) {
     // Item 6: the probe's coverage marking lives in the evidence /
     // coverage fields (owner presentation directive: headline strings
@@ -703,6 +767,17 @@ export async function runSellSimulation(mint, options = {}) {
     }
 
     if (quote) {
+      probeValueUsd = estimateProbeUsdValue({
+        inputMint: mint,
+        amountRaw: amount,
+        decimals,
+        quote,
+        inputPriceUsd: options.inputPriceUsd ?? null,
+        solPriceUsd: options.solPriceUsd ?? null,
+      });
+      if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+        result.dust = true;
+      }
       const routeLabels = (quote.routePlan ?? []).map((r) => r.swapInfo?.label).filter(Boolean);
       const venue = `Jupiter route (${routeLabels.join(" -> ") || "aggregated"}) to ${outputMint === SOL_MINT ? "SOL" : "USDC"}`;
       result.route = {
@@ -731,12 +806,13 @@ export async function runSellSimulation(mint, options = {}) {
           return finishUnknown(result, {
             venue,
             reason: `the buyer's RPC could not simulate the Jupiter swap transaction (${err.message})`,
+            probeValueUsd,
           });
         }
         const slot = sim?.context?.slot ?? null;
         result.evidence.slot = slot;
         if (!sim) {
-          return finishUnknown(result, { venue, reason: "the RPC returned no simulation result for the Jupiter swap transaction" });
+          return finishUnknown(result, { venue, reason: "the RPC returned no simulation result for the Jupiter swap transaction", probeValueUsd });
         }
         if (sim.err) {
           const cls = await classifyFlowFailure(transport, sim.err, {
@@ -758,7 +834,7 @@ export async function runSellSimulation(mint, options = {}) {
             result.layer = null;
             result.layer_name = null;
           } else {
-            return finishFailure(result, { venue, slot, reason: cls.reason, causeClass: cls.causeClass, err: sim.err, logs: sim.logs });
+            return finishFailure(result, { venue, slot, reason: cls.reason, causeClass: cls.causeClass, err: sim.err, logs: sim.logs, probeValueUsd });
           }
         } else {
         // Success REQUIRES the expected balance change: the holder's
@@ -771,6 +847,7 @@ export async function runSellSimulation(mint, options = {}) {
             slot,
             reason: "the simulation reported no error, but the expected balance change could not be verified from the simulation result, so success is not claimed",
             logs: sim.logs,
+            probeValueUsd,
           });
         }
         const decrease = pre - post;
@@ -786,12 +863,14 @@ export async function runSellSimulation(mint, options = {}) {
             slot,
             reason: `the simulation reported no error, but the holder's token balance changed by ${decrease} base units instead of the expected ${amount}, so success is not claimed`,
             logs: sim.logs,
+            probeValueUsd,
           });
         }
         return finishSuccess(result, {
           venue,
           slot,
-          wording: successWording({ amount: amountLabel, venue, slot, dust }),
+          probeValueUsd,
+          wording: successWording({ amount: amountLabel, venue, slot, dust: result.dust, probeValueUsd }),
         });
         }
       }
@@ -812,6 +891,7 @@ export async function runSellSimulation(mint, options = {}) {
     return finishUnknown(result, {
       venue,
       reason: `${jupiterNote ? `${jupiterNote}; ` : ""}no second holder account was available as the transfer-probe destination, so layer 3 could not run`,
+      probeValueUsd,
     });
   }
   const txBytes = buildTransferProbeTransaction({
@@ -830,12 +910,13 @@ export async function runSellSimulation(mint, options = {}) {
     return finishUnknown(result, {
       venue,
       reason: `${jupiterNote ? `${jupiterNote}; ` : ""}the buyer's RPC could not simulate the transfer probe (${err.message})`,
+      probeValueUsd,
     });
   }
   const slot = sim?.context?.slot ?? null;
   result.evidence.slot = slot;
   if (!sim) {
-    return finishUnknown(result, { venue, reason: "the RPC returned no simulation result for the transfer probe" });
+    return finishUnknown(result, { venue, reason: "the RPC returned no simulation result for the transfer probe", probeValueUsd });
   }
   if (sim.err) {
     // Layer 3 is attributable BY CONSTRUCTION: the probe transaction
@@ -848,7 +929,7 @@ export async function runSellSimulation(mint, options = {}) {
     const cls = (await classifyPayerAccountNotFound(transport, sim.err, holder.owner))
       ?? classifySimFailure(sim.err, sim.logs, { attributedProgramId: tokenProgramId });
     if (cls.lamports) {
-      return finishUnknown(result, { venue, slot, reason: `${jupiterNote ? `${jupiterNote}; ` : ""}${cls.reason}`, err: sim.err, logs: sim.logs });
+      return finishUnknown(result, { venue, slot, reason: `${jupiterNote ? `${jupiterNote}; ` : ""}${cls.reason}`, err: sim.err, logs: sim.logs, probeValueUsd });
     }
     // The failure wording names the layer: this is a transfer failure,
     // reported as a sell attempt failure only in the §1(b) verdict
@@ -860,6 +941,7 @@ export async function runSellSimulation(mint, options = {}) {
       causeClass: cls.causeClass,
       err: sim.err,
       logs: sim.logs,
+      probeValueUsd,
     });
   }
   const post = postTokenAmount(sim, 0);
@@ -874,6 +956,7 @@ export async function runSellSimulation(mint, options = {}) {
       slot,
       reason: "the transfer-probe simulation reported no error, but the expected balance change could not be verified from the simulation result, so success is not claimed",
       logs: sim.logs,
+      probeValueUsd,
     });
   }
   result.evidence.balance_change = {
@@ -888,12 +971,14 @@ export async function runSellSimulation(mint, options = {}) {
       slot,
       reason: "the transfer-probe simulation reported no error, but the holder's token balance did not decrease by the tested amount, so success is not claimed",
       logs: sim.logs,
+      probeValueUsd,
     });
   }
   return finishSuccess(result, {
     venue,
     slot,
-    wording: transferSuccessWording({ amount: amountLabel, holderAccount: holder.address, slot, dust }),
+    probeValueUsd,
+    wording: transferSuccessWording({ amount: amountLabel, holderAccount: holder.address, slot, dust: result.dust, probeValueUsd }),
   });
 }
 
@@ -1291,8 +1376,8 @@ export function classifyStructuredFailure(err, context = {}) {
  *  is stated plainly, with no measurement claim — a quote-derived
  *  figure is never labelled measured (§10.9 item 1); the basis and
  *  the reason live in the evidence fields. */
-export function roundTripSuccessWording({ buyAmountLabel, tokenAmountLabel, venue, slot, lossPct, dust = false, measured = true }) {
-  const dustLabel = dust ? " (dust-size probe)" : "";
+export function roundTripSuccessWording({ buyAmountLabel, tokenAmountLabel, venue, slot, lossPct, dust = false, measured = true, probeValueUsd = undefined }) {
+  const sizeLabel = probeSizeLabel({ dust, probeValueUsd });
   const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   const lossNum = Number(lossPct);
   const isGain = Number.isFinite(lossNum) && lossNum < 0;
@@ -1305,7 +1390,7 @@ export function roundTripSuccessWording({ buyAmountLabel, tokenAmountLabel, venu
         ? `for a measured round-trip loss of ${lossPct}%`
         : `for a round-trip loss of ${lossPct}% (quote-derived basis)`);
   return (
-    `A round trip of ${buyAmountLabel} via ${venue} simulated successfully${slotPart}${dustLabel}: ` +
+    `A round trip of ${buyAmountLabel} via ${venue} simulated successfully${slotPart}${sizeLabel}: ` +
     `the buy leg received ${tokenAmountLabel} and the sell leg sold that full amount back, ` +
     `${outcomeClause}. ` +
     "This proves only that this round trip, of this size, by this account, at this moment, passed. " +
@@ -1315,12 +1400,12 @@ export function roundTripSuccessWording({ buyAmountLabel, tokenAmountLabel, venu
   );
 }
 
-export function roundTripFailureWording({ buyAmountLabel, venue, slot, leg, reason, causeClass, dust = false }) {
-  const dustLabel = dust ? " (dust-size probe)" : "";
+export function roundTripFailureWording({ buyAmountLabel, venue, slot, leg, reason, causeClass, dust = false, probeValueUsd = undefined }) {
+  const sizeLabel = probeSizeLabel({ dust, probeValueUsd });
   const cls = CAUSE_CLASS_LABELS[causeClass] ?? "inconclusive";
   const slotPart = slot === null || slot === undefined ? "" : ` at slot ${slot}`;
   return (
-    `A round trip of ${buyAmountLabel} via ${venue} failed in simulation${slotPart}${dustLabel}: ` +
+    `A round trip of ${buyAmountLabel} via ${venue} failed in simulation${slotPart}${sizeLabel}: ` +
     `the ${leg} leg failed: ${reason} (cause class: ${cls}). This proves only that this round trip, ` +
     "of this size, by this account, at this moment, failed in simulation. It is not a finding " +
     "about any other amount, account, or moment."
@@ -1553,15 +1638,26 @@ export async function runRoundTripSimulation(mint, options = {}) {
       degradation_reason: holderSource.degraded ? holderSource.reason ?? null : null,
     };
   }
+  let probeValueUsd = estimateProbeUsdValue({
+    inputMint,
+    amountRaw: buyIn,
+    decimals: inputMint === SOL_MINT ? 9 : 6,
+    quote: null,
+    inputPriceUsd: options.inputPriceUsd ?? null,
+    solPriceUsd: options.solPriceUsd ?? null,
+  });
+  if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+    result.dust = true;
+  }
   const finishRtUnknown = ({ venue = null, slot = null, reason, leg = null }) => {
     result.verdict = "unknown";
-    result.verdict_text = "unknown";
     result.cause_class = CAUSE_CLASSES.INCONCLUSIVE;
     result.reason = reason;
     result.leg = leg;
     result.evidence.venue = venue;
     result.evidence.slot = slot;
-    result.wording = unknownWording({ amount: buyAmountLabel, venue: venue ?? "no venue", slot, reason, dust });
+    result.wording = unknownWording({ amount: buyAmountLabel, venue: venue ?? "no venue", slot, reason, dust: result.dust, probeValueUsd });
+    result.verdict_text = result.wording;
     return result;
   };
   const finishRtFailure = ({ venue, slot, leg, reason, causeClass, err }) => {
@@ -1574,7 +1670,7 @@ export async function runRoundTripSimulation(mint, options = {}) {
     result.evidence.slot = slot;
     if (leg === "buy") result.evidence.buy = { ...(result.evidence.buy ?? {}), err: err ?? null };
     if (leg === "sell") result.evidence.sell = { ...(result.evidence.sell ?? {}), err: err ?? null };
-    result.wording = roundTripFailureWording({ buyAmountLabel, venue, slot, leg, reason, causeClass, dust });
+    result.wording = roundTripFailureWording({ buyAmountLabel, venue, slot, leg, reason, causeClass, dust: result.dust, probeValueUsd });
     if (leg === "sell" && causeClass === CAUSE_CLASSES.CONFIRMED_RESTRICTION) {
       // Same §10.2 discipline as the sell probe: a sell leg blocked by
       // a confirmed restriction is a hard-gate input.
@@ -1602,6 +1698,17 @@ export async function runRoundTripSimulation(mint, options = {}) {
     result.evidence.no_route_found = true;
     result.evidence.no_route_leg = "buy";
     return finishRtUnknown({ leg: "buy", reason: "no Jupiter route was found for the buy leg; a missing route is recorded, never reported as a failed round trip" });
+  }
+  probeValueUsd = estimateProbeUsdValue({
+    inputMint,
+    amountRaw: buyIn,
+    decimals: inputMint === SOL_MINT ? 9 : 6,
+    quote: buyQuote,
+    inputPriceUsd: options.inputPriceUsd ?? null,
+    solPriceUsd: options.solPriceUsd ?? null,
+  });
+  if (typeof probeValueUsd === "number" && Number.isFinite(probeValueUsd) && probeValueUsd < DUST_PROBE_THRESHOLD_USD) {
+    result.dust = true;
   }
   const buyLabels = (buyQuote.routePlan ?? []).map((r) => r.swapInfo?.label).filter(Boolean);
   const buyVenue = `Jupiter route (${buyLabels.join(" -> ") || "aggregated"})`;
@@ -1934,13 +2041,14 @@ export async function runRoundTripSimulation(mint, options = {}) {
   const lossNum = Number(result.round_trip_loss_pct);
   const isGain = Number.isFinite(lossNum) && lossNum < 0;
   const absPct = isGain ? Math.abs(lossNum).toFixed(4) : result.round_trip_loss_pct;
-  result.verdict_text = isGain
+  const sizeSuffix = probeSizeLabel({ dust: result.dust, probeValueUsd });
+  result.verdict_text = (isGain
     ? (measuredOut
         ? `round-trip simulation succeeded: measured net gain ${absPct}% on ${buyAmountLabel} via ${venue}`
         : `round-trip simulation succeeded: net gain ${absPct}% on ${buyAmountLabel} via ${venue} (quote-derived basis)`)
     : (measuredOut
         ? `round-trip simulation succeeded: measured round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue}`
-        : `round-trip simulation succeeded: round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue} (quote-derived basis)`);
+        : `round-trip simulation succeeded: round-trip loss ${result.round_trip_loss_pct}% on ${buyAmountLabel} via ${venue} (quote-derived basis)`)) + sizeSuffix;
   result.evidence.venue = venue;
   result.evidence.slot = sellSlot;
   result.wording = roundTripSuccessWording({
@@ -1949,8 +2057,9 @@ export async function runRoundTripSimulation(mint, options = {}) {
     venue,
     slot: sellSlot,
     lossPct: result.round_trip_loss_pct,
-    dust,
+    dust: result.dust,
     measured: Boolean(measuredOut),
+    probeValueUsd,
   });
   return result;
 }

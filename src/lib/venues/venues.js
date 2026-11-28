@@ -39,6 +39,7 @@ export { WSOL_MINT, USDC_MINT };
 //    Step-1 layout; the Step-1 recorded PumpSwap pool (a normal
 //    graduated pool) has byte 243 = 0 (negative control).
 export const PUMPSWAP_IS_MAYHEM_MODE_OFFSET = 243;
+export const CONCENTRATION_EXCLUSION_MIN_DEPTH_USD = 10_000;
 
 export function decodePumpSwapIsMayhemMode(accountDataBase64) {
   if (typeof accountDataBase64 !== 'string') return null;
@@ -197,11 +198,19 @@ export async function assessPool({ transport, venue, poolAddress, mint, solPrice
     depth.twoSided &&
     depth.quoteSide !== null &&
     ((depth.depthUsd !== null && depth.depthUsd > 0) || (depth.depthSol !== null && depth.depthSol > 0));
-  const excludedFromConcentrationNumerator = Boolean(scannedVaultVerified && twoSidedQuoteDepth);
+  const hasUsdDepth = typeof depth.depthUsd === 'number' && Number.isFinite(depth.depthUsd);
+  const meetsDepthThreshold = hasUsdDepth && depth.depthUsd >= CONCENTRATION_EXCLUSION_MIN_DEPTH_USD;
+  const excludedFromConcentrationNumerator = Boolean(scannedVaultVerified && twoSidedQuoteDepth && meetsDepthThreshold);
+  const minDepthLabel = `$${CONCENTRATION_EXCLUSION_MIN_DEPTH_USD.toLocaleString('en-US')}`;
+  const formatUsd = (n) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const poolHeldSupply = {
     line: excludedFromConcentrationNumerator
       ? 'pool-held supply'
-      : 'pool-held supply, single-sided possible',
+      : scannedVaultVerified && twoSidedQuoteDepth && hasUsdDepth
+        ? `pool-held supply, exclusion withheld (verified quote depth ${formatUsd(depth.depthUsd)} is below ${minDepthLabel} minimum)`
+        : scannedVaultVerified && twoSidedQuoteDepth && !hasUsdDepth
+          ? `pool-held supply, exclusion withheld (USD quote depth unknown; cannot verify ${minDepthLabel} minimum)`
+          : 'pool-held supply, single-sided possible',
     vaultAddress: scannedVault.address,
     vaultVerified: scannedVaultVerified,
     rawAmount: scannedVault.raw !== null ? scannedVault.raw.toString() : null,
@@ -209,8 +218,12 @@ export async function assessPool({ transport, venue, poolAddress, mint, solPrice
     quoteDepthUsd: depth.depthUsd,
     excludedFromConcentrationNumerator,
     exclusionBasis: excludedFromConcentrationNumerator
-      ? 'verified pool vault AND verified two-sided quote depth (§A.1)'
-      : 'not excluded: exclusion requires a verified pool vault AND verified two-sided quote depth; program ownership alone is never sufficient (§A.1)',
+      ? `verified pool vault AND verified two-sided quote depth of ${formatUsd(depth.depthUsd)} (>= ${minDepthLabel} minimum threshold, §A.1)`
+      : scannedVaultVerified && twoSidedQuoteDepth && hasUsdDepth
+        ? `not excluded: verified two-sided quote depth is ${formatUsd(depth.depthUsd)}, below the ${minDepthLabel} minimum threshold (§A.1)`
+        : scannedVaultVerified && twoSidedQuoteDepth && !hasUsdDepth
+          ? `not excluded: verified two-sided quote depth in SOL only (USD depth unknown; cannot verify ${minDepthLabel} minimum threshold, §A.1)`
+          : `not excluded: exclusion requires a verified pool vault AND verified two-sided quote depth >= ${minDepthLabel}; program ownership alone is never sufficient (§A.1)`,
   };
 
   // ---- §A.1 finding 2: usable liquidity (its own line) ----
