@@ -4,7 +4,9 @@
 // Contract: docs/JSON_CONTRACT_V1.md — stdout is JSON only, always;
 // human text goes to stderr (with --human the verdict line leads there).
 
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { getRpcEndpoint } from "./lib/config.js";
 import { createFetchTransport, fetchDeepFacts } from "./lib/chain/batchfetch.js";
 import { scoreMint } from "./lib/risk.js";
@@ -650,7 +652,16 @@ async function main(argv) {
   return exitCode;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return import.meta.url === pathToFileURL(process.argv[1]).href;
+  }
+})();
+
+if (isMain) {
   main(process.argv.slice(2)).then(
     (code) => { process.exitCode = code; },
     (err) => {

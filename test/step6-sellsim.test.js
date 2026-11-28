@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import {
   createJupiterClient,
@@ -998,7 +999,7 @@ test("R3-F4: CLI gate --sell-gate with a SUCCESSFUL sellsim result leaves output
     assert.equal(ok.verdict, "succeeded");
     const sellFile = join(dir, "success.json");
     await writeFile(sellFile, JSON.stringify({ schema_version: "1", command: "sellsim", sell_simulation: ok }));
-    const cli = new URL("../src/cli.js", import.meta.url).pathname;
+    const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
     const runCli = (extra) => new Promise((resolve, reject) => {
       execFile(process.execPath, [cli, "gate", MINT_CLASSIC, ...extra], {
         env: { ...process.env, LAUNCHGUARD_RPC_MAINNET: `http://127.0.0.1:${server.address().port}` },
