@@ -1,0 +1,206 @@
+# Audit Fixes Report (`FIXES.md`)
+
+All approved verified findings from `REVIEW_FINDINGS.md` (Parts **A1** through **A8**) have been implemented, regression-tested, verified against the full Windows suite, and pushed to `origin/main` in ordered commits.
+
+Excluded / out-of-scope items remain untouched per approval scope:
+- `#8` claim 2 (`computeMetrics` `warned` score-only definition in `cohort-tools/label.mjs`)
+- `#25` part 1 (`CHECKPOINT.md` historical build-log paths)
+- `#19` (`src/lib/ops/batch.js` — unapproved)
+- Frozen scoring/core files (`src/lib/risk.js`, `src/lib/solana.js`, `src/lib/config.js`, `src/lib/memo.js`, `src/lib/report.js`)
+- Cohort study files (`cohort/*`), `docs/JSON_CONTRACT_V1.md` frozen output key sets, and Meteora DAMM v2 / DBC pool handling (`#12`)
+
+---
+
+## Commit History (Ordered A1 → A8)
+
+| Part | Commit | Findings |
+|---|---|---|
+| Baseline | `7a7e425` | Original flat layout (Windows baseline: 447 pass / 27 fail of 474) |
+| Reorg | `d4ef56e` | Moved `src/lib/` modules into subfolders + updated relative imports |
+| Audit | `b4ea79b` | Added `REVIEW_FINDINGS.md` |
+| **A1** | `e455c40` | `#1`, `#2` — Windows CLI entry point & test path |
+| **A2** | `4e5795f` | `#5`, `#17(1)`, `#17(2)`, `#17(3)`, `#18` — Watch & timeline correctness |
+| **A3** | `d4c268e` | `#3`, `#4`, `#10`, `#16`, `#23` — LP evidence accuracy & safety |
+| **A4** | `19c6c3e` | `#6`, `#9`, `#20` — Sell simulation & CLI error mapping |
+| **A5** | `a2ea2ce` | `#7`, `#11`, `#12`, `#22` — Deep signals, metadata, & venues exclusion |
+| **A6** | `f3390b7` | `#13`, `#14`, `#15`, `#21`, `#24`, `#25(2)` — Gate, proscore, depth/venues, CLI |
+| **A7** | `7b508b8` | `#8` claim 1 — Cohort unamended record fallback |
+| **A8** | `d4576d0` | Rename `README (1).md` → `README.md` |
+
+---
+
+## Findings Breakdown
+
+### Part A1 — Windows Entry Point (`e455c40`)
+
+- **#1 (critical): Windows main-guard in `src/cli.js`**
+  - **Changed:** `src/cli.js` — imported `realpathSync` (`node:fs`) and `pathToFileURL` (`node:url`); replaced `import.meta.url === \`file://\${process.argv[1]}\`` with `pathToFileURL(realpathSync(process.argv[1])).href` (guarded for missing `argv[1]`, with fallback to `pathToFileURL(process.argv[1]).href`).
+  - **Regression test & before/after:** Existing CLI subprocess tests across `test/*.test.js` (`26` CLI subprocess failures pre-fix + manual lowercase-drive invocation `node d:\PROJECT\launchguard-pro\src\cli.js`). Before: CLI exited `0` with empty stdout (`27` Windows failures including `#2`); After: CLI executes commands on Windows (`0` failures across all `474` baseline tests).
+
+- **#2 (minor, test-only): `.pathname` Windows drive-letter path bug**
+  - **Changed:** `test/step6-sellsim.test.js` (~line 1002) — replaced `new URL("../src/cli.js", import.meta.url).pathname` with `fileURLToPath(new URL("../src/cli.js", import.meta.url))`.
+  - **Regression test & before/after:** `test/step6-sellsim.test.js` (`CLI sellsim`). Before: spawned `\D:\PROJECT\...` -> `ENOENT`; After: passes cleanly (`474/474`).
+
+---
+
+### Part A2 — Watch & Timeline Correctness (`4e5795f`)
+
+- **#5 (critical): `steadyStateScan` re-extracts mutable Token-2022 extension state**
+  - **Changed:** `src/lib/chain/batchfetch.js` (exported `extractParsedExtensions(parsedInfo, owner, currentEpoch)` wrapping `normalizeParsedInfo` + `extractExtensions` + `scaledUiFromParsedState`), `src/lib/ops/watch.js` (`steadyStateScan` re-extracts fresh `extensions` & `scaledUiAmountConfig` from the already-fetched `mintRes` `jsonParsed` account with zero extra RPC calls, keeping cached `extensions` only as fallback when `info.extensions` is absent).
+  - **Regression test & before/after:** `test/audit-a2-watch.test.js` (`#5 + #17(1): steadyStateScan detects mid-watch transfersPaused false->true as BLOCK and alerts after hysteresis` and `#5: steadyStateScan picks up mid-watch transferFeeConfig bps change`). Before: run 2 stayed `gate: null`, `gatesFired: []`, score stayed `13`; After: run 2 returns `scanPath: "steady-state"`, `callsUsed <= 5`, `gate: "BLOCK"`, `gatesFired: ["transfersPaused"]`, pending transition recorded, and score jumps on fee change.
+
+- **#17(1) (major): Alert candidates on new `severity: "gate"` flags**
+  - **Changed:** `src/lib/ops/watch.js` (`computeCandidates` & `candidatePersists` accept `flag.severity === "high" || flag.severity === "gate"`, wording `Class-1 BLOCK gate` for `severity === "gate"` while preserving silence for `low`/`medium`).
+  - **Regression test & before/after:** `test/audit-a2-watch.test.js` (`#17(1)` + `#5 + #17(1)` Run 3 hysteresis confirmation). Before: `computeCandidates` returned `[]` for `transfers-paused`; After: emits pending candidate on Run 2 / first sight and fires confirmed alert (`to: "transfers-paused"`) on confirmation.
+
+- **#17(2) + #18 (minor, landed together): Forward-only 30-day lock-expiry window & historical observation clock**
+  - **Changed:** `src/lib/ops/watch.js` (`computeCandidates` & `candidatePersists` changed `within(t)` / check from `t >= nowMs - LOCK_EXPIRY_WINDOW_MS` to `t >= nowMs && t - nowMs <= LOCK_EXPIRY_WINDOW_MS`), `src/lib/evidence/timeline.js` (`buildTimeline` passes `parseTime(curr.timestamp) ?? Date.now()` as `nowMs` to `computeCandidates`).
+  - **Regression test & before/after:** `test/audit-a2-watch.test.js` (`#17(2)` and `#18`). Before: past `lockExpiresAt` (-5d) falsely emitted and persisted `lp-lock-expiring`, and `buildTimeline` failed to match historical alerts (`unmatched_alerted_signatures: ['lp-lock-expiring:2026-06-15T00:00:00.000Z']`); After: expired locks never emit/persist `lp-lock-expiring`, and >60-day-old timeline alerts match cleanly (`unmatched_alerted_signatures: []`).
+
+- **#17(3) (minor): Thread `--blacklist` through `runWatch` (full and steady-state)**
+  - **Changed:** `src/cli.js` (passes `blacklist` to `runWatch`), `src/lib/ops/watch.js` (`runWatch` forwards `blacklist` to both `steadyStateScan` and `scanMintWithBackoff`; `steadyStateScan` evaluates `blacklist.has(mint)` in `evaluateVerdict` and records `blacklist: { listed }`).
+  - **Regression test & before/after:** `test/audit-a2-watch.test.js` (`#17(3)` covering full path, steady-state path, and CLI `watch --blacklist`). Before: `report.blacklist.listed` was `false`; After: `true` and `verdict.decision === "block"` on both paths and CLI.
+
+---
+
+### Part A3 — LP Evidence (`d4c268e`)
+
+- **#3 (major): Cancelable Jupiter Lock & Streamflow escrows**
+  - **Changed:** `src/lib/venues/lp.js` — `decodeStreamflowContract` decodes `cancelableBySender` (`@457`), `cancelableByRecipient` (`@458`), and `isCancelable`; Jupiter & Streamflow lock entries surface cancelability flags (`cancelMode`, `cancelableByCreator`/`Sender`, `cancelableByRecipient`, `isCancelable`) and any lock with `isCancelable === true` (`cancelMode !== 0` or `cancelableBySender || cancelableByRecipient`) is classified `status: "cancelable"` with `lockedRaw: "0"`, `longLockedRaw: "0"`, excluded from `buckets.locked`, `riskReduction`, and `majority-not-withdrawable-by-any-single-party`.
+  - **Regression test & before/after:** `test/audit-a3-lp.test.js` (`#3` tests for Jupiter `cancelMode` 1/2/3 & Streamflow sender/recipient flags). Before: reported `'1000'` (`100.00%`) locked and `riskReduction.applies = true`; After: `'0'` locked, `riskReduction = null`, `withdrawalControl.assessment !== 'majority-not-withdrawable-by-any-single-party'`.
+
+- **#4 (major): Schedule-aware unvested computation (current & >6 months)**
+  - **Changed:** `src/lib/venues/lp.js` — added `jupiterVestedAt` and `streamflowVestedAt` helpers using `cliffTime`/`startTime`, `cliffUnlockAmount`/`cliffAmount`, `frequency`/`period`, `amountPerPeriod`, `numberOfPeriod`, and `totalClaimedAmount` at `now` and at `horizon = now + SIX_MONTHS_SECONDS`. Locks track `longLockedRaw` from tokens still unvested beyond 6 months (`<= lockedRaw`).
+  - **Existing pre-#4 test fixture updates:** Updated `test/step5-lp-evidence.test.js` (line 237 future cliff, lines 598–605 `live-ammv4-jupiter-lock-active-pool.json` real-data assertion reflecting 6–7 elapsed monthly periods: `11.16%` / `5695660371765` + `21230673406434`, lines 644/653 Streamflow `startTime`/`cliff` at `NOW`) and `test/step5-repair-l4d1.test.js` (line 194 active Streamflow contract `startTime`/`cliff` at `NOW`, 1-period 200d).
+  - **Regression test & before/after:** `test/audit-a3-lp.test.js` (`#4`). Before: 990 past-cliff unclaimed tokens reported `'1000'` locked and `riskReduction.applies = true`; After: only unvested `'10'` (or `'200'` on Streamflow) locked and mixed <6m/>6m schedules do not trigger `riskReduction`.
+
+- **#10 (major): Per-owner aggregation for plain-wallet LP majority**
+  - **Changed:** `src/lib/venues/lp.js` — aggregates `plainHoldersOut` by `owner` before testing `ownerRaw * 2n > supply`, surfacing combined `raw`, `percent`, and all `accounts` in candidate `evidence` and `withdrawalControl.controller`.
+  - **Regression test & before/after:** `test/audit-a3-lp.test.js` (`#10` 300+300 split across two accounts). Before: candidate absent, `withdrawalControl.assessment = "distributed-or-unclassified"`; After: `lp-majority-single-plain-wallet` fires (`60.00%`) and `withdrawalControl.assessment = "single-plain-wallet-controls-majority"`.
+
+- **#16 (minor): Range-check lock timestamps before `.toISOString()`**
+  - **Changed:** `src/lib/venues/lp.js` — added `formatUnlockTimestamp(epochSeconds)` guarding `Math.abs(n * 1000) <= 8.64e15` with safe `epoch <n>` fallback for permanent / `i64::MAX` timestamps in both active and expired fact builders.
+  - **Regression test & before/after:** `test/audit-a3-lp.test.js` (`#16`). Before: threw `RangeError: Invalid time value`; After: succeeds (`buckets.locked.raw === '1000'`).
+
+- **#23 (minor): Vault lock accumulation & incinerator-owned Streamflow exclusion**
+  - **Changed:** `src/lib/venues/lp.js` — `escrowVaultLocked` tracks cumulative allocated balance per vault capped at remaining free account balance; Streamflow pre-excludes `INCINERATOR_ADDRESS`-owned vault accounts (`status: "vault-owned-by-incinerator"`, `0n` locked/longLocked) so burned LP never double-counts in `longLockedRaw`.
+  - **Regression test & before/after:** `test/audit-a3-lp.test.js` (`#23(a)`, `#23(b)`). Before: two contracts sharing a vault yielded `'400'` instead of `'700'`; 40% incinerator-owned Streamflow vault doubled to `combinedPercent: '80.00'` (`riskReduction.applies = true`); After: `'700'` accumulated and incinerator-owned Streamflow vault stays `'0'` locked with `riskReduction = null`.
+
+---
+
+### Part A4 — Sell Simulation (`19c6c3e`)
+
+- **#6 (major): `pausableConfig` corroboration shape**
+  - **Changed:** `src/lib/checks/sellsim.js` (`readRestrictionCorroboration` matches `"pausableConfig"` as well as `"pausable"`), `test/step6-sellsim.test.js` (~line 1731 updated to real `"pausableConfig"` fixture shape).
+  - **Regression test & before/after:** `test/audit-a4-sellsim.test.js` (`#6`) + updated `test/step6-sellsim.test.js:1717`. Before: `corr.mintPaused === false`, `Custom 67` downgraded to `"inconclusive"`; After: `mintPaused === true`, `Custom 67` -> `"confirmed-restriction"`.
+
+- **#9 (major): Pre-sim WSOL ATA balance delta in `runRoundTripSimulation`**
+  - **Changed:** `src/lib/checks/sellsim.js` — reads `getTokenAccountBalance([wsolAta])` before sell simulation (treating `-32602`/not-found nonexistent ATA as `0n`, failing closed to `unmeasuredReason` if RPC balance is unreadable and `wsolPost > 0n`), sets `wsolResidual = wsolPost > wsolPre ? wsolPost - wsolPre : 0n`; updated `test/step6-sellsim.test.js:1183` stub call to pass `tokenBalance: "0"` matching real stub convention.
+  - **Regression test & before/after:** `test/audit-a4-sellsim.test.js` (`#9` covering pre-existing `500000` -> `512345` delta `12345`, decreased `500000` -> `300000` clamp `0`, nonexistent ATA `-32602` -> `12345`). Before: `wsol_residual_raw === "512345"`; After: `wsol_residual_raw === "12345"` / `"0"`.
+
+- **#20 (minor): `cli.js sellsim` error mapping**
+  - **Changed:** `src/cli.js` (~line 387) — replaced hardcoded `new GateError("rpc_unreachable", ...)` with `toGateError(err)`.
+  - **Regression test & before/after:** `test/audit-a4-sellsim.test.js` (`#20`). Before: HTTP 429 emitted `error.kind: "rpc_unreachable"`; After: emits `error.kind: "rate_limited"`.
+
+---
+
+### Part A5 — Deep Signals & Metadata (`a2ea2ce`)
+
+- **#7 (major): Metaplex `isMutable` flag respected**
+  - **Changed:** `src/lib/checks/metadata.js` — `parseMetadataAccount` sets `metadataMutable: isMutable && updateAuthority !== null` (Token-2022 unchanged); `fetchMetadataFacts` headline cites `isMutable` flag (`metadata isMutable flag is false`) when `isMutable === false` with non-null `updateAuthority`.
+  - **Regression test & before/after:** `test/audit-a5-deep-metadata.test.js` (`#7`). Before: `metadataMutable === true`; After: `false` with accurate `isMutable` headline.
+
+- **#11 (major): U6 `fetchFirstSlotConcentration` truncation & creation latch order**
+  - **Changed:** `src/lib/checks/deep.js` — (a) returns `status: "truncated"`, `creationSlot: null`, `signalCandidate.status: "not-available"`, `coverage.truncated: true` immediately when `sigCoverage.signaturesTruncated` is true (mirroring U4); (b) moves `creationTxSeen` / `creationSlot` / `isCreationTx` latch below `if (!hasPump) continue;`.
+  - **Regression test & before/after:** `test/audit-a5-deep-metadata.test.js` (`#11(a)`, `#11(b)`). Before: truncated curve returned `"observed"` with fabricated `creationSlot`; non-pump oldest tx latched `creationSlot: 90` instead of `100`; After: returns `"truncated"` with `creationSlot: null`, and latches `creationSlot: 100`.
+
+- **#12 (major): `cli.js runDeepScan` discovers and passes `venues` into U3**
+  - **Changed:** `src/cli.js` (`runDeepScan` calls `scanVenues(mint, { transport, supplyRaw, priceLookup: false, includePumpCurve: false, paceMs: 0 })` and passes `venues` into `buildSharedFundingReport`), `src/lib/checks/deep.js` (added immutable Raydium AMM v4 & CPMM authority PDAs `5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1` and `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL` to `PROGRAM_OWNERS` fallback). Meteora DAMM v2 / DBC handling untouched.
+  - **Regression test & before/after:** `test/audit-a5-deep-metadata.test.js` (`#12`). Before: Raydium authority PDAs walked via `getSignaturesForAddress`; After: both fallback PDAs and CLI-discovered pool vault owners are excluded cleanly without walking.
+
+- **#22 (minor): Top-level socials + bounded off-chain fetches**
+  - **Changed:** `src/lib/checks/metadata.js` — `collectLinks` checks top-level `twitter`/`telegram`/`discord` keys (including `@handle`); added `fetchWithTimeout` with `AbortController` + `timeoutMs` (`DEFAULT_OFFCHAIN_FETCH_TIMEOUT_MS = 10000`) for both metadata JSON fetch and `checkSocialLink`.
+  - **Regression test & before/after:** `test/audit-a5-deep-metadata.test.js` (`#22(a)`, `#22(b)`). Before: top-level pump socials returned `"no-links-found"`, hanging fetch timed out test at 500ms; After: links checked (`discord, telegram, twitter`) and hanging fetch terminates in <60ms via abort signal.
+
+---
+
+### Part A6 — Gate, ProScore, Depth, Venues & CLI (`f3390b7`)
+
+- **#15 (major): `Object.hasOwn` guard on `PRESETS` lookups**
+  - **Changed:** `src/lib/scoring/gate.js` — added `hasPreset = (name) => typeof name === "string" && Object.hasOwn(PRESETS, name)` for all `PRESETS` lookups in `validatePolicy` and `resolvePolicy`.
+  - **Regression test & before/after:** `test/audit-a6-gate-proscore-cli.test.js` (`#15`). Before: `resolvePolicy({ presetName: "toString" })` threw `DataCloneError` and `validatePolicy({ preset: "toString" })` accepted a prototype function; After: both throw `/unknown preset/i`, while custom label `{ name: "toString" }` safely falls back to `balanced`.
+
+- **#14 (major + minor): `scan --deep --bundle` combination & A6 `BLOCK`-leading `--human` headline**
+  - **Changed:** `src/cli.js` — `scan --deep --bundle` captures and writes the bundle first, then runs `runDeepScan` using `preCaptured` facts/report and attaches `bundle` metadata alongside `deep` and `proAssessment`; extracted `formatScanHeadline` so `gate === "BLOCK"` leads with `BLOCK — <gatesFired> · score ... · band ...` on both `runDeepScan` and `--bundle`.
+  - **Regression test & before/after:** `test/audit-a6-gate-proscore-cli.test.js` (`#14`). Before: `--deep --bundle` skipped `runDeepScan`, `out.gate === undefined`; After: bundle written, `deep` + `proAssessment` + `bundle` present, and `--human` leads with `BLOCK` + `transfersPaused`.
+
+- **#13 (minor): Isolate LP-control risk and headline in `proscore.js`**
+  - **Changed:** `src/lib/scoring/proscore.js` — computes `lpHighestWeight` from `lpSource` contributions only for `assessment.lpControlRisk` and LP headlines; deep-signal weights drive a deep-signal headline when LP has no warning weight.
+  - **Regression test & before/after:** `test/audit-a6-gate-proscore-cli.test.js` (`#13`). Before: `lpEvidence: null` + high-weight `fundingCluster` emitted `lpControlRisk: "high"` and `"one plain wallet holds the majority of this pool's LP"`; After: `lpControlRisk: "unknown"`, `highestAppliedWeight: "high"`, headline names `funding-linked-cluster-share`.
+
+- **#21 (minor): IPv6 `[::1]` local classification & `runGate` endpoint transport fallback**
+  - **Changed:** `src/lib/scoring/gate.js` — `classifyEndpoint` matches both `"::1"` and `"[::1]"`; `runGate` constructs `createFetchTransport(ep)` inside `try` when `transport` is omitted and `ep` resolves.
+  - **Regression test & before/after:** `test/audit-a6-gate-proscore-cli.test.js` (`#21(a)`, `#21(b)`). Before: `http://[::1]:8899` classified `"custom"`, `runGate(mint, { endpoint })` exited 2 (`options.transport required`); After: classified `"local"` and `runGate(mint, { endpoint })` succeeds.
+
+- **#24 (minor): Verified bonding-curve `zeroDepthFlag` & `scanVenues` default endpoint**
+  - **Changed:** `src/lib/venues/depth.js` (`zeroDepthFlag` allows `depth.kind === "bonding-curve" && depth.depthVerified === true`, updated `test/step4-depth.test.js:601` pre-#24 assertion), `src/lib/venues/venues.js` (`scanVenues` defaults `options.endpoint ?? getRpcEndpoint(options.cluster ?? "mainnet-beta")`).
+  - **Regression test & before/after:** `test/audit-a6-gate-proscore-cli.test.js` (`#24(a)`, `#24(b)`). Before: verified zero-quote DBC curve returned `null` from `zeroDepthFlag`, `scanVenues` hit hardcoded `127.0.0.1:18777`; After: emits `zero-depth` flag and `scanVenues` resolves via `getRpcEndpoint()`.
+
+- **#25(2) (nit): Strict `batch` validation for `--concurrency` / `--cache-ttl`**
+  - **Changed:** `src/cli.js` — `batch` validates `--concurrency` as `/^[1-9]\d*$/` and `--cache-ttl` as `/^\d+(?:\.\d+)?$/`, exiting `2` on invalid input.
+  - **Regression test & before/after:** `test/audit-a6-gate-proscore-cli.test.js` (`#25(2)`). Before: `--concurrency abc` silently exited `0` (coerced to `4`); After: invalid `--concurrency` / `--cache-ttl` exit `2`.
+
+---
+
+### Part A7 — Cohort Labelling Tool (`7b508b8`)
+
+- **#8 claim 1 (major): Unamended window fallback to frozen `dexscreener_ref` / `label_excluded`**
+  - **Changed:** `cohort-tools/label.mjs` — `isAmendmentExcluded(rec, gov)` and `runLabel` use governing amendment when `gov.get(rec.mint)` exists (Window 1 untouched), and fall back to frozen `rec.label_excluded` / `rec.dexscreener_ref` (`amendment_version_used: null`) when no amendment exists (Window 2+). `computeMetrics` untouched per explicit scope.
+  - **Regression test & before/after (`test-label.mjs` + temp copy of `cohort/` at `2026-12-10T00:00:00.000Z`):**
+    - `cohort-tools/test-label.mjs` (`#8 claim 1` block): Before: `plan.amendmentExcluded === 3` (`3 !== 2`); After: `2` excluded, `2` due, `W2_READABLE` labelled with `amendment_version_used: null`.
+    - Temporary copy of real `cohort/` (`total=80`, `2026-12-10T00:00:00.000Z`):
+      - Before fix (dry-run): `total=80 amendment-excluded=53 already-labelled=0 due=27 pending(not-yet-due)=0`
+      - After fix (dry-run): `total=80 amendment-excluded=16 already-labelled=0 due=64 pending(not-yet-due)=0`
+      - Copy write run (stubbed fetcher, deleted after check): `newlyLabelled: 64, errors: 0, unamendedLabelled: 37`.
+
+---
+
+### Part A8 — README Rename (`d4576d0`)
+
+- **Changed:** Renamed `README (1).md` → `README.md` via `git mv` (`100%` rename, zero content edits).
+
+---
+
+## Final Verification
+
+### Windows Test Totals
+- `node --test "test/*.test.js"`: **504 tests, 504 pass, 0 fail, 0 skipped** (up from 447 pass / 27 fail of 474 at Windows baseline; includes all 474 original tests + 30 new regression tests).
+- `node cohort-tools/test.mjs`: **all assertions passed**.
+- `node cohort-tools/test-label.mjs`: **all assertions passed**.
+
+### Frozen Core SHA-256 Verification (Matches `FREEZE.md`)
+
+| File | Expected (`FREEZE.md`) | Observed | Match |
+|---|---|---|---|
+| `src/lib/config.js` | `330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1` | `330803edd0effa1b8b0e0fd73fa24ff34b7f6ef5ff9f008f7bafbf51f7f371d1` | Yes |
+| `src/lib/memo.js` | `28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880` | `28e87da71ff97167db57b05656d11e06fc08c64c851b4ed9c0ea3b118c8ef880` | Yes |
+| `src/lib/report.js` | `c21165fd17ac8e5fa286c851c91feb8b3f9b9fbe87d3ad877fe4303d8d735c20` | `c21165fd17ac8e5fa286c851c91feb8b3f9b9fbe87d3ad877fe4303d8d735c20` | Yes |
+| `src/lib/risk.js` | `c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647` | `c0bcc52e91b5e6553b9da6af77c27ed179dc86c04c295c39e9f48e202552b647` | Yes |
+| `src/lib/solana.js` | `31c497787441ab5f2ad5db87fb01ecf9c3b0116a8b9e1cd602ae3862df2e9900` | `31c497787441ab5f2ad5db87fb01ecf9c3b0116a8b9e1cd602ae3862df2e9900` | Yes |
+
+### Cohort Data Byte-Identity Verification
+
+All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- cohort/` empty):
+
+| File | SHA-256 |
+|---|---|
+| `cohort/RUNBOOK.md` | `9748807112b809da8324dccaa5cce1a6895a106b89a53d1a829b56de1131d868` |
+| `cohort/dexscreener_amendments.jsonl` | `824a1400bf803a593f7a90c1fa1409b6576a0b4bff723900374b1ee815d2e7d0` |
+| `cohort/scores.jsonl` | `63c14c48d14ad77ac4e8865e39181fbd9de8e57b3ff1ebb7dd14be2ccf121dda` |
+| `cohort/state.json` | `e938d0289a8411da0130719d0794b1b0d2eaaa3ffcb23f4f45d2ea38ed83b5bc` |
+
+### `label.mjs` Copy-Verification Summary
+
+- Simulated evaluation date: `2026-12-10T00:00:00.000Z` (after `2026-12-04`) on an isolated temp copy of `cohort/`:
+  - `total=80`, `amendment-excluded=16`, `already-labelled=0`, `due=64`, `pending(not-yet-due)=0`
+  - Real `cohort/` was never written to.
