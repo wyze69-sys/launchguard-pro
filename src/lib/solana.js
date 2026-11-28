@@ -7,6 +7,7 @@
 
 import { getRpcEndpoint, RPC_TIMEOUT_MS } from "./config.js";
 import { base58Encode } from "./memo.js";
+import { buildCustodyFacts } from "./chain/custody.js";
 
 export { RPC_TIMEOUT_MS };
 
@@ -462,6 +463,9 @@ export async function fetchLiquidity(endpoint, mintAddress, opts = {}) {
         idx += venue.mintOffsets.length;
         const [a, b] = pair;
         const live = new Set([...(a?.live ?? []), ...(b?.live ?? [])]);
+        if (typeof opts.onVenuePools === "function" && live.size > 0) {
+          opts.onVenuePools(venue.key, live);
+        }
         if (live.size > 0) perVenue.push({ key: venue.key, count: live.size });
         else if (a === null || b === null) perVenue.push({ key: venue.key, count: null });
         else if (a.unclassifiable + b.unclassifiable > 0) perVenue.push({ key: venue.key, count: null });
@@ -755,10 +759,12 @@ export async function fetchMintFacts(mintAddress, cluster = "mainnet-beta", opti
   // classification below throws, the liquidity work is aborted so it
   // does not keep retrying against the endpoint for a scan that has
   // already failed (LG-F10).
+  const discoveredPoolsByVenue = new Map();
   const liquidityController = new AbortController();
   const liquidityPromise = fetchLiquidity(endpoint, mintAddress, {
     ...rpcOpts,
     signal: liquidityController.signal,
+    onVenuePools: (venueKey, live) => discoveredPoolsByVenue.set(venueKey, live),
   });
 
   try {
@@ -902,7 +908,10 @@ export async function fetchMintFacts(mintAddress, cluster = "mainnet-beta", opti
         if (!entry || typeof entry !== "object") {
           throw new RpcError("RPC returned a malformed largest-account entry", "rpc");
         }
-        return { amount: parseAmount(entry.amount, "largest-account amount") };
+        return {
+          address: typeof entry.address === "string" ? entry.address : null,
+          amount: parseAmount(entry.amount, "largest-account amount"),
+        };
       });
       // Do not trust the RPC's ordering (LG-F5): sort locally by raw
       // amount, descending, before computing any share.
@@ -945,8 +954,26 @@ export async function fetchMintFacts(mintAddress, cluster = "mainnet-beta", opti
     }
 
     // Liquidity has been running concurrently since before getAccountInfo;
-    // by now it has usually already settled. It never rejects.
-    const liquidity = await liquidityPromise;
+    // Prompt 11 custody/creator/probe/withdrawal/signature checks run in parallel
+    // with any remaining liquidity work and degrade closed without throwing.
+    let mintSupply = totalRaw;
+    if (parsedInfo && typeof parsedInfo.supply === "string" && /^\d+$/.test(parsedInfo.supply)) {
+      mintSupply = BigInt(parsedInfo.supply);
+    }
+    const { liquidity, custody } = await buildCustodyFacts({
+      rpcCall: (method, params) => rpc(endpoint, method, params, 0, rpcOpts),
+      mintAddress,
+      mintProgramId: programId,
+      mintSupply,
+      totalRaw,
+      decimals,
+      extensions,
+      accounts,
+      largestAccountsFailed,
+      discoveredPoolsByVenue,
+      liquidityPromise,
+      options,
+    });
 
     return {
       mintAuthorityActive,
@@ -967,6 +994,7 @@ export async function fetchMintFacts(mintAddress, cluster = "mainnet-beta", opti
       programId,
       extensions,
       liquidity,
+      ...custody,
     };
   } catch (err) {
     // The scan has failed: settle the floating liquidity work instead of
