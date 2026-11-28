@@ -11,7 +11,7 @@
 import { readFile } from "node:fs/promises";
 import { scoreMint } from "../risk.js";
 import { assessConfidence } from "../report.js";
-import { fetchGateFacts, RpcError, MintNotFoundError, InvalidMintAddressError } from "../chain/batchfetch.js";
+import { fetchGateFacts, createFetchTransport, RpcError, MintNotFoundError, InvalidMintAddressError } from "../chain/batchfetch.js";
 import { getRpcEndpoint, PUBLIC_RPC_ENDPOINTS } from "../config.js";
 
 export const SCHEMA_VERSION = "1";
@@ -75,6 +75,8 @@ export const PRESETS = {
 
 export const DEFAULT_PRESET = "balanced";
 
+const hasPreset = (name) => typeof name === "string" && Object.hasOwn(PRESETS, name);
+
 /** Validate + normalise a parsed policy object. Throws TypeError on bad shape. */
 export function validatePolicy(raw, source = "policy") {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -88,10 +90,11 @@ export function validatePolicy(raw, source = "policy") {
   // only selects a preset when it happens to equal a preset name —
   // any other name is a legitimate custom label inheriting the
   // default preset's fields, exactly as before.
-  if (raw.preset !== undefined && !PRESETS[raw.preset]) {
+  if (raw.preset !== undefined && !hasPreset(raw.preset)) {
     throw new TypeError(`${source}: unknown preset "${raw.preset}" (expected strict|balanced|degen)`);
   }
-  const base = PRESETS[raw.preset ?? raw.name] ?? PRESETS[DEFAULT_PRESET];
+  const presetKey = raw.preset ?? raw.name;
+  const base = hasPreset(presetKey) ? PRESETS[presetKey] : PRESETS[DEFAULT_PRESET];
   const policy = {
     name: typeof raw.name === "string" && raw.name ? raw.name : base.name,
     gates: { ...base.gates },
@@ -130,7 +133,7 @@ export function validatePolicy(raw, source = "policy") {
 export function resolvePolicy({ policyObject = null, presetName = null } = {}) {
   if (policyObject) return validatePolicy(policyObject, "policy file");
   const name = presetName ?? DEFAULT_PRESET;
-  if (!PRESETS[name]) throw new TypeError(`unknown preset "${name}" (expected strict|balanced|degen)`);
+  if (!hasPreset(name)) throw new TypeError(`unknown preset "${name}" (expected strict|balanced|degen)`);
   return structuredClone(PRESETS[name]);
 }
 
@@ -289,7 +292,7 @@ export function classifyEndpoint(endpoint) {
     return { host: "(invalid RPC URL)", kind: "invalid" };
   }
   const host = url.host;
-  if (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1") {
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1" || url.hostname === "[::1]") {
     return { host, kind: "local" };
   }
   if (Object.values(PUBLIC_RPC_ENDPOINTS).some((p) => {
@@ -411,7 +414,8 @@ export async function runGate(mint, options = {}) {
 
   let facts;
   try {
-    facts = await fetchFacts(mint, { transport });
+    const activeTransport = transport ?? (ep ? createFetchTransport(ep) : undefined);
+    facts = await fetchFacts(mint, { transport: activeTransport });
   } catch (err) {
     return fail(toGateError(err));
   }

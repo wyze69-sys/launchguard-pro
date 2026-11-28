@@ -22,6 +22,7 @@
 import { VENUES, decodePool, poolMentionsMint, deriveBondingCurveAddress, decodePumpBondingCurve } from '../chain/layouts.js';
 import { pubkeyAt } from '../chain/pda.js';
 import { createFetchTransport } from '../chain/batchfetch.js';
+import { getRpcEndpoint } from '../config.js';
 import { computeDepth, zeroDepthFlag, fetchSolPriceUsd, WSOL_MINT, USDC_MINT, venueKind } from './depth.js';
 
 export { WSOL_MINT, USDC_MINT };
@@ -394,7 +395,7 @@ export async function fetchPumpCurve({ transport, mint, quoteMint = WSOL_MINT, t
 export async function scanVenues(mint, options = {}) {
   const transport =
     options.transport ??
-    createFetchTransport(options.endpoint ?? 'http://127.0.0.1:18777');
+    createFetchTransport(options.endpoint ?? getRpcEndpoint(options.cluster ?? 'mainnet-beta'));
   let solPriceUsd = options.solPriceUsd ?? null;
   let solPriceSource = options.solPriceSource ?? null;
   if (solPriceUsd === null && options.priceLookup !== false) {

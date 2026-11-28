@@ -367,7 +367,8 @@ export function computeDepth(input) {
  * structure; it is never fed into the frozen scoring core.
  */
 export function zeroDepthFlag(depth, evidence = {}) {
-  if (!depth || depth.kind !== 'constant-product' || !depth.zeroDepth) return null;
+  const eligible = depth && (depth.kind === 'constant-product' || (depth.kind === 'bonding-curve' && depth.depthVerified === true));
+  if (!eligible || !depth.zeroDepth) return null;
   return {
     key: 'zero-depth',
     severity: 'hard',

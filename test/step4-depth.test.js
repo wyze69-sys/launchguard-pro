@@ -598,7 +598,7 @@ test('Item5 DBC: computeDepth without reserve evidence claims no figure (back-co
   assert.equal(d.depthVerified, false);
 });
 
-test('Item5 DBC: zero quote vault on a verified curve -> zeroDepth fact, but no zero-depth FLAG (flag stays constant-product only)', async () => {
+test('Item5 DBC: zero quote vault on a verified curve -> zeroDepth fact AND zero-depth FLAG (#24)', async () => {
   const f = fx('venue-meteora-dbc-nonmigrated.json');
   const baseMint = 'AqmdZvNtiDbMq5SifeZGNc8ydDidp1sLr6AtbqqCs5S2';
   // Patch reserves down to 0 so the cross-check passes with an empty quote vault.
@@ -618,6 +618,7 @@ test('Item5 DBC: zero quote vault on a verified curve -> zeroDepth fact, but no 
   assert.equal(d.depthVerified, true);
   assert.equal(d.zeroDepth, true);
   assert.equal(d.depthSol, 0);
-  assert.equal(out.flags.length, 0, 'zeroDepthFlag remains constant-product only (F1 invariant preserved)');
+  assert.equal(out.flags.length, 1, 'verified bonding-curve with zeroDepth emits zero-depth flag (#24)');
+  assert.equal(out.flags[0].key, 'zero-depth');
   assert.equal(out.findings.poolHeldSupply.excludedFromConcentrationNumerator, false);
 });

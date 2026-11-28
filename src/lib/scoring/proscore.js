@@ -568,21 +568,35 @@ export function buildProAssessment(input) {
 
   // --- Assessment + headline (result/benefit first) ----------------------
   const applied = contributions.filter((c) => c.status === 'applied');
-  const highestWeight = applied.some((c) => c.weight === 'high')
-    ? 'high'
-    : applied.some((c) => c.weight === 'medium')
-      ? 'medium'
-      : null;
+  const lpApplied = applied.filter((c) => c.source === lpSource);
+  const deepApplied = applied.filter((c) => c.source !== lpSource);
+  const maxWeightOf = (list) => (
+    list.some((c) => c.weight === 'high')
+      ? 'high'
+      : list.some((c) => c.weight === 'medium')
+        ? 'medium'
+        : null
+  );
+  const highestWeight = maxWeightOf(applied);
+  const lpHighestWeight = maxWeightOf(lpApplied);
+  const deepHighestWeight = maxWeightOf(deepApplied);
   const riskReduction = contributions.find((c) => c.status === 'risk-reduction') ?? null;
   const notAvailableCount = contributions.filter((c) => c.status === NOT_AVAILABLE).length;
 
   let headline;
-  if (highestWeight === 'high') {
+  if (lpHighestWeight === 'high') {
     headline =
       'Pro LP-control check found a high-weight warning the core score does not price in: one plain wallet holds the majority of this pool\u2019s LP and can pull its liquidity at will.';
-  } else if (highestWeight === 'medium') {
+  } else if (lpHighestWeight === 'medium') {
     headline =
       'Pro LP-control check found a medium-weight warning the core score does not price in: an LP lock on this pool expires within 30 days.';
+  } else if (deepHighestWeight) {
+    const weightedSignals = deepApplied
+      .filter((c) => c.weight === deepHighestWeight)
+      .map((c) => c.signal)
+      .join(', ');
+    headline =
+      `Pro deep-signal check found a ${deepHighestWeight}-weight warning (${weightedSignals}) on top of the core score; itemised signal coverage is listed below.`;
   } else if (riskReduction) {
     headline =
       `Pro LP-control check strengthens this result: ${riskReduction.evidence.combinedPercent}% of LP supply is incinerator-held or locked beyond 6 months, so no single party can pull the majority of this pool\u2019s liquidity.`;
@@ -609,7 +623,7 @@ export function buildProAssessment(input) {
       coreScoreUnchanged: true,
       scoreAdjustment: null,
       assessment: {
-        lpControlRisk: highestWeight ?? (riskReduction ? 'reduced' : lp !== null && lp.applicable ? 'none-observed' : 'unknown'),
+        lpControlRisk: lpHighestWeight ?? (riskReduction ? 'reduced' : lp !== null && lp.applicable ? 'none-observed' : 'unknown'),
         highestAppliedWeight: highestWeight,
         riskReductionApplies: Boolean(riskReduction),
         appliedContributionCount: applied.length,

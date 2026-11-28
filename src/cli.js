@@ -123,11 +123,11 @@ function errorExit({ command, mint = null, cluster, error, started, human }) {
 // carries its own kind/version (pro-assessment v1) — the
 // conservative option from the open contract proposal, recorded in
 // validation/step8-timeline.md. The gate command gains nothing.
-async function runDeepScan(mint, { transport, endpoint, cluster, deepBudget, started }) {
-  const facts = await fetchDeepFacts(mint, { transport });
-  const result = scoreMint(facts);
-  const report = buildReport({ mint, cluster, facts, result });
-  const digest = await digestReport(report);
+async function runDeepScan(mint, { transport, endpoint, cluster, deepBudget, started, preCaptured = null }) {
+  const facts = preCaptured ? preCaptured.facts : await fetchDeepFacts(mint, { transport });
+  const result = preCaptured ? preCaptured.result : scoreMint(facts);
+  const report = preCaptured ? preCaptured.report : buildReport({ mint, cluster, facts, result });
+  const digest = preCaptured ? preCaptured.digest : await digestReport(report);
 
   const deep = {};
   const degraded = (section, err) => ({ error: { kind: toGateError(err).kind, message: err?.message ?? String(err) } });
@@ -228,8 +228,17 @@ async function runDeepScan(mint, { transport, endpoint, cluster, deepBudget, sta
     deep,
     proAssessment,
   };
-  const headline = `SCAN — score ${result.score}/100 · band ${result.band} · ${proAssessment.headline}`;
+  const headline = formatScanHeadline(result, proAssessment.headline);
   return { output, headline };
+}
+
+function formatScanHeadline({ gate, gatesFired, gates_fired, score, band }, tail) {
+  if (gate === "BLOCK") {
+    const list = Array.isArray(gatesFired) ? gatesFired : Array.isArray(gates_fired) ? gates_fired : [];
+    const fired = list.length ? list.join(", ") : "policy-block";
+    return `BLOCK — ${fired} · score ${score}/100 · band ${band} · ${tail}`;
+  }
+  return `SCAN — score ${score}/100 · band ${band} · ${tail}`;
 }
 
 async function main(argv) {
@@ -427,8 +436,10 @@ async function main(argv) {
       }
     }
     try {
+      let bundleInfo = null;
+      let preCaptured = null;
       if (args.bundle) {
-        const { bundle, report, digest } = await captureScan({ mint, cluster, transport, tier: "deep" });
+        const { bundle, report, digest, facts, result } = await captureScan({ mint, cluster, transport, tier: "deep" });
         const text = serializeBundle(bundle);
         try {
           await writeFile(args.bundle, text, "utf8");
@@ -436,24 +447,30 @@ async function main(argv) {
           const error = new GateError("rpc_unreachable", `Bundle file could not be written: ${err.message}`);
           return errorExit({ command, mint, cluster, error, started, human: args.human });
         }
-        const output = {
-          schema_version: SCHEMA_VERSION,
-          command,
-          mint,
-          cluster,
-          elapsed_ms: Date.now() - started,
-          slot: report.slot ?? null,
-          data_as_of: report.observedAt,
-          score: report.score,
-          band: report.band,
-          digest,
-          report,
-          bundle: { path: args.bundle, digest, file_digest: bundleFileDigest(text), pair_count: bundle.evidence.pairCount },
-        };
-        emit(output, { human: args.human, headline: `SCAN — score ${report.score}/100 · band ${report.band} · bundle written to ${args.bundle} (digest ${digest.slice(0, 12)}…)` });
-        return 0;
+        bundleInfo = { path: args.bundle, digest, file_digest: bundleFileDigest(text), pair_count: bundle.evidence.pairCount };
+        if (!args.deep) {
+          const output = {
+            schema_version: SCHEMA_VERSION,
+            command,
+            mint,
+            cluster,
+            elapsed_ms: Date.now() - started,
+            slot: report.slot ?? null,
+            data_as_of: report.observedAt,
+            score: report.score,
+            band: report.band,
+            digest,
+            report,
+            bundle: bundleInfo,
+          };
+          const tail = `bundle written to ${args.bundle} (digest ${digest.slice(0, 12)}…)`;
+          emit(output, { human: args.human, headline: formatScanHeadline(result, tail) });
+          return 0;
+        }
+        preCaptured = { bundle, report, digest, facts, result };
       }
-      const { output, headline } = await runDeepScan(mint, { transport, endpoint, cluster, deepBudget, started });
+      const { output, headline } = await runDeepScan(mint, { transport, endpoint, cluster, deepBudget, started, preCaptured });
+      if (bundleInfo) output.bundle = bundleInfo;
       emit(output, { human: args.human, headline });
       return 0;
     } catch (err) {
@@ -526,6 +543,25 @@ async function main(argv) {
     }
 
     if (command === "batch") {
+      let concurrency;
+      if (args.concurrency !== undefined) {
+        const raw = String(args.concurrency).trim();
+        if (!/^[1-9]\d*$/.test(raw)) {
+          const error = new GateError("rpc_unreachable", `--concurrency must be a positive integer, got "${args.concurrency}".`);
+          return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+        }
+        concurrency = Number.parseInt(raw, 10);
+      }
+      let cacheTtlMs;
+      if (args.cacheTtl !== undefined) {
+        const raw = String(args.cacheTtl).trim();
+        const parsed = Number(raw);
+        if (!/^\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(parsed) || parsed < 0) {
+          const error = new GateError("rpc_unreachable", `--cache-ttl must be a non-negative number of seconds, got "${args.cacheTtl}".`);
+          return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+        }
+        cacheTtlMs = parsed * 1000;
+      }
       const result = await runBatch(mints, {
         transport,
         endpoint,
@@ -533,8 +569,8 @@ async function main(argv) {
         policy,
         policySource,
         blacklist,
-        ...(args.concurrency !== undefined ? { concurrency: Number.parseInt(args.concurrency, 10) || 4 } : {}),
-        ...(args.cacheTtl !== undefined ? { cacheTtlMs: Math.max(0, (Number.parseFloat(args.cacheTtl) || 0) * 1000) } : {}),
+        ...(concurrency !== undefined ? { concurrency } : {}),
+        ...(cacheTtlMs !== undefined ? { cacheTtlMs } : {}),
         // D1 repair (§10.3 streamable NDJSON; §1(e) a killed run keeps
         // finished rows) + L9-D1 repair (documented CLI promise: rows
         // to stdout IN INPUT ORDER): stream through the library's
