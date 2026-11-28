@@ -301,3 +301,25 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - `node --test test/audit-a7-batch.test.js`: 2 passed, 0 failed (failing-transport + `mint_not_found` duplicates yield `cache_hits: 0` and `cache === undefined`; succeeding duplicate still counts `cache_hits: 1`).
   - `node --test "test/*.test.js"`: **522 tests, 522 pass, 0 fail, 0 skipped**.
   - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.
+
+---
+
+### Step 10 Part A — CLI Parser Correctness (`A1`, `A2`, `A3`)
+
+- **Changed (`src/cli.js`):**
+  - `A1` — When any value-taking flag is followed by another flag token (`--...`) or EOF, that following token is consumed (`i += 1`) as the subject of the missing-value error so it can never self-downgrade into `--lenient`/`--human`. Genuine `--lenient --policy` states its consequence: `WARNING: flag "--policy" requires a value — no policy file will be used; the balanced preset applies`.
+  - `A2` — Pre-command parsing accepts documented global flags (`--human`, `--lenient`, `--cluster <name>`) before the command word while keeping unrecognized first command words failing with `Unknown or missing command`.
+  - `A3` — Added `--` end-of-options separator handling across all commands so tokens after `--` are parsed as positionals even when dash-prefixed (`batch -- --mints.txt`, `verify-bundle -- --bundle.json`), and refused to substitute `stdin` when `batch`/`watch` has an unreadable or dropped unknown `--...` mint-list token even under `--lenient` (hard exit `2` naming the file).
+- **Approved Test Pin Updates (Rulings 1 & 1b):**
+  - `test/audit-e2-cli-strict.test.js` lines 358–360, 363–364 (`E2 case 15`): moved `"--lenient"` before each dangling value flag (swallowed-flag strict exit-2 order now pinned in `test/step10-part-a-cli-parser.test.js` across 10 cases):
+    - Before: `["gate", MINT_CLASSIC, "--policy", "--lenient"]` → After: `["gate", MINT_CLASSIC, "--lenient", "--policy"]`
+    - Before: `["batch", mintsFile, "--concurrency", "--lenient"]` → After: `["batch", mintsFile, "--lenient", "--concurrency"]`
+    - Before: `["batch", "--concurrency", "--lenient"]` → After: `["batch", "--lenient", "--concurrency"]`
+    - Before: `["scan", MINT_CLASSIC, "--deep", "--deep-budget", "--lenient"]` → After: `["scan", MINT_CLASSIC, "--lenient", "--deep", "--deep-budget"]`
+    - Before: `["gate", MINT_CLASSIC, "--cluster", "--lenient"]` → After: `["gate", MINT_CLASSIC, "--lenient", "--cluster"]`
+  - `test/step9-batch.test.js` lines 174 & 206 (`E4` concurrency test): widened stub delay from `40 ms` to `100 ms` (`setTimeout(r, 40)` → `setTimeout(r, 100)`) to avoid parallel-suite CPU contention flakes (`3 !== 4`).
+- **Pre-fix failure evidence (`node --test test/step10-part-a-cli-parser.test.js` at `148ea5d`):** 4 failed, 0 passed out of 4 tests (`A1` leaked 14 RPC calls, missing `--policy` consequence, `A2` exited 2 `Unknown or missing command ""`, `A3` exited 2 `unknown flag "--"`).
+- **Post-fix result & Windows totals:**
+  - `node --test test/step10-part-a-cli-parser.test.js`: 4 passed, 0 failed.
+  - `node --test "test/*.test.js"`: **526 tests, 526 pass, 0 fail, 0 skipped**.
+  - `node cohort-tools/test.mjs` and `node cohort-tools/test-label.mjs`: all assertions passed.

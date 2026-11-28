@@ -171,7 +171,7 @@ test("E4: batch default concurrency is 2 when omitted and explicit --concurrency
           maxScans = Math.max(maxScans, activeScans);
         }
         try {
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise((r) => setTimeout(r, 100));
           return await baseRespond(method, params);
         } finally {
           if (track) activeScans -= 1;
@@ -203,7 +203,7 @@ test("E4: batch default concurrency is 2 when omitted and explicit --concurrency
         maxCliScans = Math.max(maxCliScans, activeCliScans);
       }
       try {
-        await new Promise((r) => setTimeout(r, 40));
+        await new Promise((r) => setTimeout(r, 100));
         const result = await baseRespond(method, params);
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));

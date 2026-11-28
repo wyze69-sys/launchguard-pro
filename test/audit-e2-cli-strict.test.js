@@ -355,13 +355,13 @@ test("E2 case 15: --lenient converts strict CLI validation failures into stderr 
   const lenientCases = [
     { name: "7. gate --webhook", args: ["gate", MINT_CLASSIC, "--webhook", "http://x", "--lenient"], token: "--webhook", expectedExit: 0 },
     { name: "8. sellsim --concurrency", args: ["sellsim", NORMAL_MINT, "--concurrency", "2", "--lenient"], token: "--concurrency", expectedExit: 0 },
-    { name: "9. gate dangling --policy", args: ["gate", MINT_CLASSIC, "--policy", "--lenient"], token: "--policy", expectedExit: 0 },
-    { name: "10. batch dangling --concurrency", args: ["batch", mintsFile, "--concurrency", "--lenient"], token: "--concurrency", expectedExit: 0 },
-    { name: "10b. batch stdin dangling --concurrency", args: ["batch", "--concurrency", "--lenient"], stdin: `${MINT_CLASSIC}\n`, token: "--concurrency", expectedExit: 0 },
+    { name: "9. gate dangling --policy", args: ["gate", MINT_CLASSIC, "--lenient", "--policy"], token: "--policy", expectedExit: 0 },
+    { name: "10. batch dangling --concurrency", args: ["batch", mintsFile, "--lenient", "--concurrency"], token: "--concurrency", expectedExit: 0 },
+    { name: "10b. batch stdin dangling --concurrency", args: ["batch", "--lenient", "--concurrency"], stdin: `${MINT_CLASSIC}\n`, token: "--concurrency", expectedExit: 0 },
     { name: "11. gate --bogus", args: ["gate", MINT_CLASSIC, "--bogus", "--lenient"], token: "--bogus", expectedExit: 0 },
     { name: "12. gate extra positional", args: ["gate", MINT_CLASSIC, "extra-pos", "--lenient"], token: "extra-pos", expectedExit: 0 },
-    { name: "13. scan dangling --deep-budget", args: ["scan", MINT_CLASSIC, "--deep", "--deep-budget", "--lenient"], token: "--deep-budget", expectedExit: 0 },
-    { name: "gate dangling --cluster", args: ["gate", MINT_CLASSIC, "--cluster", "--lenient"], token: "--cluster", expectedExit: 0 },
+    { name: "13. scan dangling --deep-budget", args: ["scan", MINT_CLASSIC, "--lenient", "--deep", "--deep-budget"], token: "--deep-budget", expectedExit: 0 },
+    { name: "gate dangling --cluster", args: ["gate", MINT_CLASSIC, "--lenient", "--cluster"], token: "--cluster", expectedExit: 0 },
     { name: "doctor extra positional", args: ["doctor", "extra", "--lenient"], token: "extra", expectedExit: 2 },
   ];
 

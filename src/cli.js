@@ -89,42 +89,114 @@ const COMMAND_SPECS = {
 };
 
 function parseArgs(argv) {
-  const args = { _: [], human: false, lenient: false, full: false, deep: false, issues: [] };
-  if (!argv.length || argv[0].startsWith("-")) {
-    args.human = argv.includes("--human");
-    args.lenient = argv.includes("--lenient");
-    return args;
+  const args = {
+    _: [],
+    human: false,
+    lenient: false,
+    full: false,
+    deep: false,
+    issues: [],
+    unknownFlags: [],
+  };
+  let i = 0;
+  let endOfOptions = false;
+  let command = null;
+
+  // Phase 1: allow documented global flags (--cluster, --human, --lenient) before the command.
+  while (i < argv.length) {
+    const tok = argv[i];
+    if (tok === "--") {
+      endOfOptions = true;
+      i += 1;
+      break;
+    }
+    if (!tok.startsWith("--")) {
+      command = tok;
+      i += 1;
+      break;
+    }
+    if (tok === "--human" || tok === "--lenient") {
+      args[BOOL_FLAG_KEYS[tok]] = true;
+      i += 1;
+      continue;
+    }
+    if (tok === "--cluster") {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) {
+        if (next !== undefined) i += 1; // consume following flag so it cannot self-downgrade
+        args.issues.push({ message: 'flag "--cluster" requires a value', flag: tok, kind: "missing-value" });
+      } else {
+        i += 1;
+        args.cluster = next;
+      }
+      i += 1;
+      continue;
+    }
+    if (Object.hasOwn(VALUE_FLAG_KEYS, tok) || Object.hasOwn(BOOL_FLAG_KEYS, tok)) {
+      args.issues.push({
+        message: `flag "${tok}" is only allowed after a command`,
+        flag: tok,
+        kind: "disallowed-flag",
+      });
+      if (Object.hasOwn(VALUE_FLAG_KEYS, tok)) {
+        const next = argv[i + 1];
+        if (next !== undefined) i += 1;
+      }
+    } else {
+      args.issues.push({ message: `unknown flag "${tok}"`, flag: tok, kind: "unknown-flag" });
+      args.unknownFlags.push(tok);
+    }
+    i += 1;
   }
-  const command = argv[0];
+
+  if (endOfOptions && !command && i < argv.length) {
+    command = argv[i];
+    i += 1;
+  }
+
+  if (!command) return args;
   args._.push(command);
   if (!Object.hasOwn(COMMAND_SPECS, command)) {
-    args.human = argv.slice(1).includes("--human");
+    if (!endOfOptions) {
+      for (let j = i; j < argv.length && argv[j] !== "--"; j++) {
+        if (argv[j] === "--human") args.human = true;
+      }
+    }
     return args;
   }
+
   const spec = COMMAND_SPECS[command];
-  const tokens = argv.slice(1);
   let posCount = 0;
-  for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i];
-    if (!tok.startsWith("--")) {
+  for (; i < argv.length; i++) {
+    const tok = argv[i];
+    if (!endOfOptions && tok === "--") {
+      endOfOptions = true;
+      continue;
+    }
+    if (endOfOptions || !tok.startsWith("--")) {
       if (posCount < spec.maxPos) {
         args._.push(tok);
         posCount += 1;
       } else {
-        args.issues.push(`unexpected positional argument "${tok}" for command "${command}"`);
+        args.issues.push({
+          message: `unexpected positional argument "${tok}" for command "${command}"`,
+          kind: "extra-positional",
+          token: tok,
+        });
       }
       continue;
     }
     if (Object.hasOwn(VALUE_FLAG_KEYS, tok)) {
       const allowed = GLOBAL_VALUE_FLAGS.has(tok) || spec.flags.has(tok);
-      const next = tokens[i + 1];
+      const next = argv[i + 1];
       if (!allowed) {
-        args.issues.push(`flag "${tok}" is not allowed for command "${command}"`);
-        if (next !== undefined && !next.startsWith("--")) i += 1;
+        args.issues.push({ message: `flag "${tok}" is not allowed for command "${command}"`, flag: tok, kind: "disallowed-flag" });
+        if (next !== undefined) i += 1;
         continue;
       }
       if (next === undefined || next.startsWith("--")) {
-        args.issues.push(`flag "${tok}" requires a value`);
+        if (next !== undefined) i += 1; // consume following flag so it cannot self-downgrade
+        args.issues.push({ message: `flag "${tok}" requires a value`, flag: tok, kind: "missing-value" });
         continue;
       }
       i += 1;
@@ -134,15 +206,23 @@ function parseArgs(argv) {
     if (Object.hasOwn(BOOL_FLAG_KEYS, tok)) {
       const allowed = GLOBAL_BOOL_FLAGS.has(tok) || spec.flags.has(tok);
       if (!allowed) {
-        args.issues.push(`flag "${tok}" is not allowed for command "${command}"`);
+        args.issues.push({ message: `flag "${tok}" is not allowed for command "${command}"`, flag: tok, kind: "disallowed-flag" });
         continue;
       }
       args[BOOL_FLAG_KEYS[tok]] = true;
       continue;
     }
-    args.issues.push(`unknown flag "${tok}"`);
+    args.issues.push({ message: `unknown flag "${tok}"`, flag: tok, kind: "unknown-flag" });
+    args.unknownFlags.push(tok);
   }
   return args;
+}
+
+function formatLenientCliWarning(issue) {
+  if (issue.kind === "missing-value" && issue.flag === "--policy") {
+    return 'WARNING: flag "--policy" requires a value — no policy file will be used; the balanced preset applies';
+  }
+  return `WARNING: ${issue.message} (ignored)`;
 }
 
 function emit(output, { human = false, headline = null } = {}) {
@@ -325,13 +405,13 @@ async function main(argv) {
     if (!args.lenient) {
       const error = new GateError(
         "rpc_unreachable",
-        `${args.issues.join("; ")}. Usage: ${USAGE}`,
+        `${args.issues.map((issue) => issue.message).join("; ")}. Usage: ${USAGE}`,
         "Check the command syntax and allowed flags, or pass --lenient to warn and ignore unknown/disallowed items.",
       );
       return errorExit({ command, mint: mint ?? null, cluster, error, started, human: args.human });
     }
     for (const issue of args.issues) {
-      writeCliWarning(`WARNING: ${issue} (ignored)`);
+      writeCliWarning(formatLenientCliWarning(issue));
     }
   }
 
@@ -610,6 +690,16 @@ async function main(argv) {
           : "TEST ALERT — no delivery channels configured (set --webhook/--discord or the LAUNCHGUARD_TELEGRAM_*/LAUNCHGUARD_DISCORD_WEBHOOK env vars)",
       });
       return 0;
+    }
+
+    if (mint === undefined && !(command === "watch" && args.testAlert) && args.unknownFlags.length > 0) {
+      const bad = args.unknownFlags[0];
+      const error = new GateError(
+        "rpc_unreachable",
+        `Mint list source "${bad}" was not passed as a positional (use "-- ${bad}" if it is a file); refusing to substitute stdin.`,
+        `Pass a readable file (use "-- ${bad}" for dash-prefixed names), or - for stdin.`,
+      );
+      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
     }
 
     let mints;
