@@ -634,3 +634,15 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
     - `4wopERxtKHjzaANSywo9BVVycGJ7q7uXJ38Q6EoCpump` (Pokecity): `score: 25`, `band: "LOWER OBSERVED RISK"`, `gate: null`, `determinate: false`, `indeterminateReasons: ["exit-depth"]`, flags `["concentration", "no-liquidity-detected"]`.
     - `EHPugw1ghE46BeySAa7cHvoZHwYometbp1aK1Q7jpump` (MONEYBIZ): `score: 25`, `band: "LOWER OBSERVED RISK"`, `gate: null`, `determinate: false`, `indeterminateReasons: ["exit-depth"]`, flags `["concentration"]`.
     - `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` (BONK): `score: 6`, `band: "LOWER OBSERVED RISK"`, `gate: null`, `determinate: false`, `indeterminateReasons: ["exit-depth"]`, flags `["concentration"]`.
+
+---
+
+## Prompt 17 — Study v2 registration files (window calendar + bundle manifest)
+
+- **Window calendar (`cohort-v2/calendar.json`):** Created with fixed UTC windows `["2026-11-30","2026-12-01","2026-12-02","2026-12-03"]` (SHA-256 `e3f391de30a1239461976ac7aaac9337873e37538a3d1f2d0ab47f6071e6de04`).
+- **Registration manifest (`study/REGISTRATION.md`):** Created byte-for-byte from the approved manifest template; verified SHA-256 `c4c55c1abce73e8a17889ccd188087388b4548325a4290d55e34a06acef74ff0` (the registration bundle hash).
+- **Manifest hash checks:** All 10 SHA-256 entries listed in `study/REGISTRATION.md` (`study/STUDY-DESIGN-V2.md`, `FREEZE.md`, `src/lib/risk.js`, `cohort-tools/lib-v2.mjs`, `cohort-tools/run-cohort-v2.mjs`, `cohort-tools/label-v2.mjs`, `cohort-tools/analyze-v2.mjs`, `cohort-tools/controls-v2.mjs`, `cohort-tools/shadow-risk-v1.js`, `cohort-tools/fixtures/expected.json`) recomputed cleanly against the working tree and matched 10/10.
+- **Initialization & controls dry run:**
+  - `node cohort-tools/run-cohort-v2.mjs init` initialized `cohort-v2/state.json` (untracked/local) against windows `["2026-11-30","2026-12-01","2026-12-02","2026-12-03"]` with `frozen_risk_sha256: "0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648"`.
+  - `node cohort-tools/controls-v2.mjs check` returned `"overall": "pass"` (all 3 `perMint` positive-control checks and all 5 `labelCases` passed).
+
