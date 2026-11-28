@@ -384,7 +384,7 @@ async function main(argv) {
       );
       return result.verdict === "failed" && result.sell_block ? 1 : 0;
     } catch (err) {
-      const error = new GateError("rpc_unreachable", err?.message ?? String(err), "Check the RPC endpoint is reachable, or set LAUNCHGUARD_RPC_MAINNET to a working endpoint.");
+      const error = toGateError(err);
       emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
       return 2;
     }

@@ -1088,7 +1088,9 @@ export async function readRestrictionCorroboration(transport, { holderAddress, m
       const info = res?.value?.data?.parsed?.info;
       const extensions = Array.isArray(info?.extensions) ? info.extensions : null;
       if (info && extensions) {
-        corroboration.mintPaused = extensions.some((e) => e?.extension === "pausable" && e?.state?.paused === true);
+        corroboration.mintPaused = extensions.some(
+          (e) => (e?.extension === "pausableConfig" || e?.extension === "pausable") && e?.state?.paused === true,
+        );
         corroboration.transferDisabled = extensions.some((e) => e?.extension === "nonTransferable");
       }
     } catch { /* no corroboration from this source */ }
@@ -1722,6 +1724,7 @@ export async function runRoundTripSimulation(mint, options = {}) {
   const sellSimAccounts = [holder.address];
   let outAcctIndex = -1; // owner's system account (SOL) or output ATA (token)
   let wsolAcctIndex = -1;
+  let wsolPre = null;
   let outPreLamports = null;
   let outPreToken = null;
   let outputAccount = null;
@@ -1739,8 +1742,21 @@ export async function runRoundTripSimulation(mint, options = {}) {
       if (!sellSimAccounts.includes(wsolAta)) {
         wsolAcctIndex = sellSimAccounts.length;
         sellSimAccounts.push(wsolAta);
+        try {
+          const wbal = await transport.call("getTokenAccountBalance", [wsolAta]);
+          const amt = wbal?.value?.amount;
+          wsolPre = typeof amt === "string" && /^\d+$/.test(amt) ? BigInt(amt) : null;
+        } catch (err) {
+          const msg = err?.message ?? String(err);
+          // Solana RPC returns -32602 "could not find account" when an ATA has never been created -> pre-balance 0.
+          if (err?.code === -32602 || /could not find account|not found|does not exist/i.test(msg)) {
+            wsolPre = 0n;
+          } else {
+            wsolPre = null;
+          }
+        }
       }
-    } catch { wsolAcctIndex = -1; }
+    } catch { wsolAcctIndex = -1; wsolPre = null; }
   } else {
     try {
       const outAta = deriveAta(holder.owner, inputMint, TOKEN_PROGRAM_ID);
@@ -1830,12 +1846,22 @@ export async function runRoundTripSimulation(mint, options = {}) {
             wsolResidual = 0n;
           } else {
             const amt = w?.data?.parsed?.info?.tokenAmount?.amount;
-            if (typeof amt === "string" && /^\d+$/.test(amt)) wsolResidual = BigInt(amt);
-            else wsolOk = false;
+            if (typeof amt === "string" && /^\d+$/.test(amt)) {
+              const wsolPost = BigInt(amt);
+              if (wsolPost === 0n) {
+                wsolResidual = 0n;
+              } else if (wsolPre === null) {
+                wsolOk = false;
+              } else {
+                wsolResidual = wsolPost > wsolPre ? wsolPost - wsolPre : 0n;
+              }
+            } else {
+              wsolOk = false;
+            }
           }
         }
         if (!wsolOk) {
-          unmeasuredReason = "the sell simulation result carried an unreadable WSOL account state, so a residual wrapped balance cannot be ruled out";
+          unmeasuredReason = "the sell simulation result carried an unreadable WSOL account state or unavailable pre-simulation WSOL balance, so a residual wrapped delta cannot be measured";
         } else {
           const lamportDelta = postLamports - outPreLamports;
           const gross = lamportDelta + BigInt(fee.total_lamports) + wsolResidual;

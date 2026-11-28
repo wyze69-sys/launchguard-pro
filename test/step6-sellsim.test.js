@@ -1180,7 +1180,7 @@ test("F-V1: a residual WSOL balance left in the owner's ATA is added to the meas
   // further 12,345 sits as residual WSOL -> gross 990,000.
   const postOwner = Number(FV1_PRE_LAMPORTS + (977655n - 5000n));
   const result = await rtFV1(MINT, {
-    transport: fvTransport({ sims: [rtBuySim, fvSellSim({ postToken: (PRE - FV1_RECEIPT).toString(), ownerLamports: postOwner, wsolAmount: "12345" })], balance: FV1_PRE_LAMPORTS }),
+    transport: fvTransport({ sims: [rtBuySim, fvSellSim({ postToken: (PRE - FV1_RECEIPT).toString(), ownerLamports: postOwner, wsolAmount: "12345" })], balance: FV1_PRE_LAMPORTS, tokenBalance: "0" }),
     jupiter: fvJupiter({ sellOut: "995000", swapTx: fvTxBase64({}) }),
     holder: HOLDER,
     buyAmountRaw: RT_BUY_IN,
@@ -1728,7 +1728,7 @@ test("L5-D1-P2: corroboration is code-specific — mintPaused corroborates 67, t
   const transport = {
     async call(method, params) {
       if (method === "getAccountInfo" && params?.[0] === MINT) {
-        return { value: { data: { parsed: { info: { extensions: [{ extension: "pausable", state: { paused: true } }] } } } } };
+        return { value: { data: { parsed: { info: { extensions: [{ extension: "pausableConfig", state: { authority: "Auth111111111111111111111111111111111111111", paused: true } }] } } } } };
       }
       if (method === "getAccountInfo") return { value: { data: { parsed: { info: { state: "initialized" } } } } };
       throw new Error(`unexpected RPC method ${method}`);
