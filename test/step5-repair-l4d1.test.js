@@ -193,7 +193,7 @@ test('L4-D1: duplicate Streamflow contract counts once', () => {
     owner: STREAMFLOW_PROGRAM_ID,
     dataBase64: makeStreamflowBase64({
       tokenMint: LP_MINT_SYNTH, escrowTokens: vault,
-      netAmountDeposited: 600n, endTime: BigInt(NOW) + 200n * DAY,
+      netAmountDeposited: 600n, startTime: BigInt(NOW), cliff: BigInt(NOW), period: 200n * DAY, amountPerPeriod: 600n, endTime: BigInt(NOW) + 200n * DAY,
     }),
   };
   const ev = classifyLpEvidence({

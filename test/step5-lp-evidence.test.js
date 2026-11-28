@@ -234,7 +234,7 @@ test('step-1 escrow fixture at a post-unlock "now": expired, not locked (failure
 test('failure mode: escrow balance only partly restricted — locked amount comes from escrow state, excess is unclassified', () => {
   // Escrow state restricts 400 of the 1,000 units in its vault account.
   const escrowAddr = deriveJupiterEscrowAddress(WALLET2).address;
-  const data = makeEscrowBase64({ tokenMint: LP_MINT_SYNTH, cliffUnlockAmount: 100n, amountPerPeriod: 300n, numberOfPeriod: 1n, cliffTime: BigInt(NOW - 1000), frequency: 31_536_000n });
+  const data = makeEscrowBase64({ tokenMint: LP_MINT_SYNTH, cliffUnlockAmount: 100n, amountPerPeriod: 300n, numberOfPeriod: 1n, cliffTime: BigInt(NOW + 1000), frequency: 31_536_000n });
   const ev = classifyLpEvidence({
     venue: 'raydium-cpmm',
     pool: 'synthetic',
@@ -597,11 +597,12 @@ test('live AMM v4 pool with ACTIVE Jupiter Lock escrows: locked bucket verified 
   });
   assert.equal(ev.sumCheck.equalsSupply, true);
   assert.equal(ev.buckets.locked.locker, 'jupiter-lock');
-  assert.equal(ev.buckets.locked.percent, '23.26');
+  // Schedule-aware (#4): 7/12 and 6/12 monthly tranches already vested by 2026-11-27 with 0 claimed.
+  assert.equal(ev.buckets.locked.percent, '11.16');
   const byEscrow = Object.fromEntries(ev.buckets.locked.locks.map((l) => [l.escrow, l]));
-  assert.equal(byEscrow['C9z1zjt1SHyzfRVDAk4ZxZoKycNWLyU22mesYqUoWt4A'].lockedRaw, '13669584892241');
+  assert.equal(byEscrow['C9z1zjt1SHyzfRVDAk4ZxZoKycNWLyU22mesYqUoWt4A'].lockedRaw, '5695660371765');
   assert.equal(byEscrow['C9z1zjt1SHyzfRVDAk4ZxZoKycNWLyU22mesYqUoWt4A'].finalUnlockTime, 1807723200);
-  assert.equal(byEscrow['Et5Lvemcvnyi9D5Ypvd3oWEDgd7a2AsnVkaVhBR4VAzt'].lockedRaw, '42461346812868');
+  assert.equal(byEscrow['Et5Lvemcvnyi9D5Ypvd3oWEDgd7a2AsnVkaVhBR4VAzt'].lockedRaw, '21230673406434');
   assert.equal(byEscrow['Et5Lvemcvnyi9D5Ypvd3oWEDgd7a2AsnVkaVhBR4VAzt'].finalUnlockTime, 1809330162);
   // The pool's third escrow was cancelled by its creator: recorded, not locked.
   const cancelled = ev.locksAll.find((l) => l.escrow === 'CEGk83BMjp13tayMsuApt2mmm5M2qUF99TpJA7DbZTpC');
@@ -637,11 +638,11 @@ test('streamflow failure modes: expired, cancelled, fully-claimed and closed con
 test('streamflow failure modes: partly-restricted vault excess is unclassified; state above balance is capped with a shortfall', () => {
   const vault = WALLET2; // the escrow token account address (state names it)
   const base = { venue: 'raydium-cpmm', pool: 'synthetic', lpMint: LP_MINT_SYNTH, supplyRaw: 1000n, escrows: [], nowSeconds: NOW };
-  // vault holds 1000, contract restricts only 400 (600 already withdrawn of 1000 deposited... remaining = 1000-600)
+  // vault holds 1000, contract restricts only 400 (600 already withdrawn of 1000 deposited; lock starts at NOW)
   let ev = classifyLpEvidence({
     ...base,
     accounts: [{ address: vault, owner: WALLET2, amountRaw: 1000n }],
-    streamflowEscrows: [{ address: 'SFESCROW', owner: STREAMFLOW_PROGRAM_ID, dataBase64: makeStreamflowBase64({ tokenMint: LP_MINT_SYNTH, escrowTokens: vault, netAmountDeposited: 1000n, amountWithdrawn: 600n }) }],
+    streamflowEscrows: [{ address: 'SFESCROW', owner: STREAMFLOW_PROGRAM_ID, dataBase64: makeStreamflowBase64({ tokenMint: LP_MINT_SYNTH, escrowTokens: vault, netAmountDeposited: 1000n, amountWithdrawn: 600n, startTime: BigInt(NOW), cliff: BigInt(NOW) }) }],
   });
   assert.equal(ev.buckets.locked.raw, '400');
   assert.equal(ev.buckets.unclassified.raw, '600');
@@ -650,7 +651,7 @@ test('streamflow failure modes: partly-restricted vault excess is unclassified; 
   ev = classifyLpEvidence({
     ...base,
     accounts: [{ address: vault, owner: WALLET2, amountRaw: 250n }],
-    streamflowEscrows: [{ address: 'SFESCROW', owner: STREAMFLOW_PROGRAM_ID, dataBase64: makeStreamflowBase64({ tokenMint: LP_MINT_SYNTH, escrowTokens: vault, netAmountDeposited: 1000n }) }],
+    streamflowEscrows: [{ address: 'SFESCROW', owner: STREAMFLOW_PROGRAM_ID, dataBase64: makeStreamflowBase64({ tokenMint: LP_MINT_SYNTH, escrowTokens: vault, netAmountDeposited: 1000n, startTime: BigInt(NOW), cliff: BigInt(NOW) }) }],
   });
   assert.equal(ev.buckets.locked.raw, '250');
   assert.equal(ev.buckets.locked.locks[0].balanceShortfall, true);

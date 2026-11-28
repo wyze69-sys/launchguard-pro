@@ -105,13 +105,54 @@ export function decodeStreamflowContract(accountDataBase64) {
     amountPerPeriod: u64At(buf, F.amountPerPeriod),
     cliffTime: u64At(buf, F.cliff),
     cliffAmount: u64At(buf, F.cliffAmount),
+    cancelableBySender: buf[F.cancelableBySender] !== 0,
+    cancelableByRecipient: buf[F.cancelableByRecipient] !== 0,
     isClosed: buf[F.closed] !== 0,
   };
   if (out.sender === null || out.recipient === null || out.tokenMint === null || out.escrowTokens === null) return null;
   if (out.totalLockedAmount === null || out.endTime === null) return null;
   out.finalUnlockTime = out.endTime;
   out.isCancelled = out.cancelledAt !== 0n;
+  out.isCancelable = out.cancelableBySender || out.cancelableByRecipient;
   return out;
+}
+
+function jupiterVestedAt(decoded, atTime) {
+  if (atTime < decoded.cliffTime) return 0n;
+  if (atTime >= decoded.finalUnlockTime) return decoded.totalLockedAmount;
+  let vested = decoded.cliffUnlockAmount;
+  if (decoded.frequency > 0n) {
+    const elapsedPeriods = (atTime - decoded.cliffTime) / decoded.frequency;
+    const capped = elapsedPeriods < decoded.numberOfPeriod ? elapsedPeriods : decoded.numberOfPeriod;
+    vested += capped * decoded.amountPerPeriod;
+  } else {
+    vested += decoded.numberOfPeriod * decoded.amountPerPeriod;
+  }
+  return vested > decoded.totalLockedAmount ? decoded.totalLockedAmount : vested;
+}
+
+function streamflowVestedAt(decoded, atTime) {
+  if (atTime < decoded.startTime) return 0n;
+  if (decoded.cliffTime > 0n && atTime < decoded.cliffTime) return 0n;
+  if (atTime >= decoded.endTime) return decoded.totalLockedAmount;
+  const effectiveCliff = decoded.cliffTime > decoded.startTime ? decoded.cliffTime : decoded.startTime;
+  let vested = decoded.cliffAmount;
+  if (decoded.period > 0n && decoded.amountPerPeriod > 0n && atTime >= effectiveCliff) {
+    const elapsedPeriods = (atTime - effectiveCliff) / decoded.period;
+    vested += elapsedPeriods * decoded.amountPerPeriod;
+  }
+  return vested > decoded.totalLockedAmount ? decoded.totalLockedAmount : vested;
+}
+
+function formatUnlockTimestamp(epochSeconds) {
+  const n = typeof epochSeconds === 'bigint' ? Number(epochSeconds) : epochSeconds;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return `epoch ${String(epochSeconds)}`;
+  const ms = n * 1000;
+  if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) {
+    return `epoch ${String(epochSeconds)}`;
+  }
+  const d = new Date(ms);
+  return Number.isNaN(d.getTime()) ? `epoch ${String(epochSeconds)}` : d.toISOString();
 }
 
 const LOCKER_DISPLAY_NAMES = {
@@ -324,6 +365,96 @@ export function classifyLpEvidence(input) {
   const rejectedEscrows = [];
   const escrowVaultLocked = new Map(); // token account address -> locked amount (active escrows)
   const escrowVaultAccounts = new Set(); // token accounts owned by any validated escrow
+  const horizon = now + SIX_MONTHS_SECONDS;
+
+  const evaluateActiveLock = ({
+    base, decoded, vaultAccts, vestedFn,
+  }) => {
+    const rawRemaining = decoded.totalLockedAmount - decoded.totalClaimedAmount;
+    const remaining = rawRemaining > 0n ? rawRemaining : 0n;
+    const freeVaultBalance = vaultAccts.reduce((s, a) => {
+      const used = escrowVaultLocked.get(a.address) ?? 0n;
+      return s + (a.amount > used ? a.amount - used : 0n);
+    }, 0n);
+    const vaultBalance = vaultAccts.reduce((s, a) => s + a.amount, 0n);
+    const enrichedBase = {
+      ...base,
+      vaultAccounts: vaultAccts.map((a) => a.address),
+      vaultBalanceRaw: vaultBalance.toString(),
+      stateTotalLockedRaw: decoded.totalLockedAmount.toString(),
+      stateClaimedRaw: decoded.totalClaimedAmount.toString(),
+      stateRemainingRaw: remaining.toString(),
+      cliffTime: Number(decoded.cliffTime),
+      finalUnlockTime: Number(decoded.finalUnlockTime),
+    };
+
+    if (decoded.isCancelled) {
+      locks.push({ ...enrichedBase, status: 'cancelled', lockedRaw: '0', longLockedRaw: '0' });
+      return;
+    }
+    if (decoded.isClosed || remaining <= 0n) {
+      locks.push({
+        ...enrichedBase,
+        status: decoded.isClosed && remaining > 0n ? 'closed' : 'fully-claimed',
+        lockedRaw: '0',
+        longLockedRaw: '0',
+      });
+      return;
+    }
+    if (decoded.finalUnlockTime <= now) {
+      expiredLocks.push({ ...enrichedBase, status: 'expired', lockedRaw: '0', longLockedRaw: '0' });
+      return;
+    }
+    if (enrichedBase.isCancelable) {
+      locks.push({ ...enrichedBase, status: 'cancelable', lockedRaw: '0', longLockedRaw: '0' });
+      return;
+    }
+
+    const unvestedBySchedule = decoded.totalLockedAmount - vestedFn(decoded, now);
+    const stillUnvested = unvestedBySchedule > 0n
+      ? (unvestedBySchedule < remaining ? unvestedBySchedule : remaining)
+      : 0n;
+    if (stillUnvested <= 0n) {
+      locks.push({ ...enrichedBase, status: 'vested-unclaimed', lockedRaw: '0', longLockedRaw: '0' });
+      return;
+    }
+
+    let locked = stillUnvested;
+    let shortfall = false;
+    if (locked > freeVaultBalance) {
+      locked = freeVaultBalance;
+      shortfall = true;
+    }
+
+    const unvestedBeyond6m = decoded.finalUnlockTime > horizon
+      ? decoded.totalLockedAmount - vestedFn(decoded, horizon)
+      : 0n;
+    const boundedBeyond6m = unvestedBeyond6m > 0n
+      ? (unvestedBeyond6m < locked ? unvestedBeyond6m : locked)
+      : 0n;
+
+    locks.push({
+      ...enrichedBase,
+      status: 'active',
+      lockedRaw: locked.toString(),
+      longLockedRaw: boundedBeyond6m.toString(),
+      balanceShortfall: shortfall,
+      unlocksInSeconds: Number(decoded.finalUnlockTime - now),
+    });
+
+    // Accumulate locked amounts across contracts sharing a vault, capped at remaining capacity.
+    let left = locked;
+    const sortedVaults = [...vaultAccts].sort((x, y) => (y.amount > x.amount ? 1 : y.amount < x.amount ? -1 : 0));
+    for (const a of sortedVaults) {
+      if (left <= 0n) break;
+      const already = escrowVaultLocked.get(a.address) ?? 0n;
+      const free = a.amount > already ? a.amount - already : 0n;
+      if (free <= 0n) continue;
+      const take = free < left ? free : left;
+      escrowVaultLocked.set(a.address, already + take);
+      left -= take;
+    }
+  };
 
   for (const cand of dedupeEscrowCandidates(input.escrows)) {
     const reject = (reason) => rejectedEscrows.push({ escrow: cand?.address ?? null, reason });
@@ -333,73 +464,27 @@ export function classifyLpEvidence(input) {
     if (!decoded) { reject('escrow-decode-failed (size or discriminator mismatch)'); continue; }
     if (decoded.tokenMint !== lpMint) { reject('escrow-names-a-different-mint'); continue; }
 
-    const vaultAccts = accounts.filter((a) => a.owner === cand.address);
-    const vaultBalance = vaultAccts.reduce((s, a) => s + a.amount, 0n);
+    const vaultAccts = accounts.filter((a) => a.owner === cand.address && a.owner !== INCINERATOR_ADDRESS);
     for (const a of vaultAccts) escrowVaultAccounts.add(a.address);
 
-    const remaining = decoded.totalLockedAmount - decoded.totalClaimedAmount;
-    const base = {
-      locker: JUPITER_LOCK_LOCKER_NAME,
-      lockerProgram: JUPITER_LOCK_PROGRAM_ID,
-      escrow: cand.address,
-      recipient: decoded.recipient,
-      creator: decoded.creator,
-      vaultAccounts: vaultAccts.map((a) => a.address),
-      vaultBalanceRaw: vaultBalance.toString(),
-      stateTotalLockedRaw: decoded.totalLockedAmount.toString(),
-      stateClaimedRaw: decoded.totalClaimedAmount.toString(),
-      stateRemainingRaw: (remaining > 0n ? remaining : 0n).toString(),
-      cliffTime: Number(decoded.cliffTime),
-      finalUnlockTime: Number(decoded.finalUnlockTime),
-    };
-
-    if (decoded.isCancelled) {
-      locks.push({ ...base, status: 'cancelled', lockedRaw: '0' });
-      continue;
-    }
-    if (remaining <= 0n) {
-      locks.push({ ...base, status: 'fully-claimed', lockedRaw: '0' });
-      continue;
-    }
-    if (decoded.finalUnlockTime <= now) {
-      // §1(a) failure mode: an expired lock is NOT locked.
-      expiredLocks.push({ ...base, status: 'expired', lockedRaw: '0' });
-      continue;
-    }
-    // Active lock. The locked amount comes from the escrow's OWN state
-    // (remaining = total - claimed), never from the token account's
-    // whole balance when they differ (§1(a) failure mode: an escrow
-    // whose balance is only partly restricted). If the vault holds less
-    // than the state claims, the state's amount cannot be evidenced —
-    // cap at the balance and record the shortfall.
-    let locked = remaining;
-    let shortfall = false;
-    if (locked > vaultBalance) { locked = vaultBalance; shortfall = true; }
-    locks.push({
-      ...base,
-      status: 'active',
-      lockedRaw: locked.toString(),
-      balanceShortfall: shortfall,
-      unlocksInSeconds: Number(decoded.finalUnlockTime - now),
+    evaluateActiveLock({
+      base: {
+        locker: JUPITER_LOCK_LOCKER_NAME,
+        lockerProgram: JUPITER_LOCK_PROGRAM_ID,
+        escrow: cand.address,
+        recipient: decoded.recipient,
+        creator: decoded.creator,
+        cancelMode: decoded.cancelMode,
+        cancelableByCreator: decoded.cancelMode === 2 || decoded.cancelMode === 3,
+        cancelableByRecipient: decoded.cancelMode === 1 || decoded.cancelMode === 3,
+        isCancelable: decoded.cancelMode !== 0,
+      },
+      decoded,
+      vaultAccts,
+      vestedFn: jupiterVestedAt,
     });
-    // Attribute the locked amount to the vault account(s), largest first.
-    let left = locked;
-    for (const a of [...vaultAccts].sort((x, y) => (y.amount > x.amount ? 1 : y.amount < x.amount ? -1 : 0))) {
-      if (left <= 0n) break;
-      const take = a.amount < left ? a.amount : left;
-      escrowVaultLocked.set(a.address, take);
-      left -= take;
-    }
   }
 
-  // --- Streamflow contract validation (same discipline as Jupiter) ------
-  // The vault is the single escrow token account named IN the contract
-  // state (escrowTokens), so vault attribution is by account address,
-  // not by owner. Amount discipline is identical: remaining =
-  // totalLocked - totalClaimed from the contract's own state, capped
-  // at the escrow account balance, finalUnlockTime (the contract's
-  // end_time) must be in the future, cancelled/closed/fully-claimed
-  // count 0.
   for (const cand of dedupeEscrowCandidates(input.streamflowEscrows)) {
     const reject = (reason) => rejectedEscrows.push({ escrow: cand?.address ?? null, reason });
     if (!cand || typeof cand.address !== 'string') continue;
@@ -408,55 +493,50 @@ export function classifyLpEvidence(input) {
     if (!decoded) { reject('streamflow-decode-failed (size or magic mismatch)'); continue; }
     if (decoded.tokenMint !== lpMint) { reject('streamflow-contract-names-a-different-mint'); continue; }
 
-    const vaultAccts = accounts.filter((a) => a.address === decoded.escrowTokens);
-    const vaultBalance = vaultAccts.reduce((s, a) => s + a.amount, 0n);
-    for (const a of vaultAccts) escrowVaultAccounts.add(a.address);
+    const matchedVaultAccts = accounts.filter((a) => a.address === decoded.escrowTokens);
+    const nonIncineratorVaults = matchedVaultAccts.filter((a) => a.owner !== INCINERATOR_ADDRESS);
+    // Keep incinerator-held and locked buckets strictly disjoint (#23b).
+    if (matchedVaultAccts.length > 0 && nonIncineratorVaults.length === 0) {
+      const rem = decoded.totalLockedAmount - decoded.totalClaimedAmount;
+      locks.push({
+        locker: STREAMFLOW_LOCKER_NAME,
+        lockerProgram: STREAMFLOW_PROGRAM_ID,
+        escrow: cand.address,
+        recipient: decoded.recipient,
+        creator: decoded.sender,
+        cancelableBySender: decoded.cancelableBySender,
+        cancelableByRecipient: decoded.cancelableByRecipient,
+        isCancelable: decoded.isCancelable,
+        vaultAccounts: [],
+        vaultBalanceRaw: '0',
+        stateTotalLockedRaw: decoded.totalLockedAmount.toString(),
+        stateClaimedRaw: decoded.totalClaimedAmount.toString(),
+        stateRemainingRaw: (rem > 0n ? rem : 0n).toString(),
+        cliffTime: Number(decoded.cliffTime),
+        finalUnlockTime: Number(decoded.finalUnlockTime),
+        status: 'vault-owned-by-incinerator',
+        lockedRaw: '0',
+        longLockedRaw: '0',
+      });
+      continue;
+    }
+    for (const a of nonIncineratorVaults) escrowVaultAccounts.add(a.address);
 
-    const remaining = decoded.totalLockedAmount - decoded.totalClaimedAmount;
-    const base = {
-      locker: STREAMFLOW_LOCKER_NAME,
-      lockerProgram: STREAMFLOW_PROGRAM_ID,
-      escrow: cand.address,
-      recipient: decoded.recipient,
-      creator: decoded.sender,
-      vaultAccounts: vaultAccts.map((a) => a.address),
-      vaultBalanceRaw: vaultBalance.toString(),
-      stateTotalLockedRaw: decoded.totalLockedAmount.toString(),
-      stateClaimedRaw: decoded.totalClaimedAmount.toString(),
-      stateRemainingRaw: (remaining > 0n ? remaining : 0n).toString(),
-      cliffTime: Number(decoded.cliffTime),
-      finalUnlockTime: Number(decoded.finalUnlockTime),
-    };
-
-    if (decoded.isCancelled) {
-      locks.push({ ...base, status: 'cancelled', lockedRaw: '0' });
-      continue;
-    }
-    if (decoded.isClosed || remaining <= 0n) {
-      locks.push({ ...base, status: decoded.isClosed && remaining > 0n ? 'closed' : 'fully-claimed', lockedRaw: '0' });
-      continue;
-    }
-    if (decoded.finalUnlockTime <= now) {
-      expiredLocks.push({ ...base, status: 'expired', lockedRaw: '0' });
-      continue;
-    }
-    let locked = remaining;
-    let shortfall = false;
-    if (locked > vaultBalance) { locked = vaultBalance; shortfall = true; }
-    locks.push({
-      ...base,
-      status: 'active',
-      lockedRaw: locked.toString(),
-      balanceShortfall: shortfall,
-      unlocksInSeconds: Number(decoded.finalUnlockTime - now),
+    evaluateActiveLock({
+      base: {
+        locker: STREAMFLOW_LOCKER_NAME,
+        lockerProgram: STREAMFLOW_PROGRAM_ID,
+        escrow: cand.address,
+        recipient: decoded.recipient,
+        creator: decoded.sender,
+        cancelableBySender: decoded.cancelableBySender,
+        cancelableByRecipient: decoded.cancelableByRecipient,
+        isCancelable: decoded.isCancelable,
+      },
+      decoded,
+      vaultAccts: nonIncineratorVaults,
+      vestedFn: streamflowVestedAt,
     });
-    let left = locked;
-    for (const a of [...vaultAccts].sort((x, y) => (y.amount > x.amount ? 1 : y.amount < x.amount ? -1 : 0))) {
-      if (left <= 0n) break;
-      const take = a.amount < left ? a.amount : left;
-      escrowVaultLocked.set(a.address, take);
-      left -= take;
-    }
   }
 
   // --- Bucket assignment (disjoint by construction) -----------------------
@@ -616,7 +696,15 @@ export function classifyLpEvidence(input) {
       facts.push({
         key: 'lp-lock-active',
         class: 3,
-        text: `${LOCKER_DISPLAY_NAMES[lock.locker] ?? lock.locker} escrow ${lock.escrow} locks ${lock.lockedRaw} LP base units until ${new Date(lock.finalUnlockTime * 1000).toISOString()} (amount from the escrow's own state).`,
+        text: `${LOCKER_DISPLAY_NAMES[lock.locker] ?? lock.locker} escrow ${lock.escrow} locks ${lock.lockedRaw} LP base units until ${formatUnlockTimestamp(lock.finalUnlockTime)} (amount from the escrow's own state).`,
+        escrow: lock.escrow,
+        finalUnlockTime: lock.finalUnlockTime,
+      });
+    } else if (lock.status === 'cancelable') {
+      facts.push({
+        key: 'lp-lock-cancelable',
+        class: 3,
+        text: `${LOCKER_DISPLAY_NAMES[lock.locker] ?? lock.locker} escrow ${lock.escrow} is cancelable before unlock and is excluded from the irreducible locked and risk-reduction totals.`,
         escrow: lock.escrow,
         finalUnlockTime: lock.finalUnlockTime,
       });
@@ -626,7 +714,7 @@ export function classifyLpEvidence(input) {
     facts.push({
       key: 'lp-lock-expired',
       class: 3,
-      text: `${LOCKER_DISPLAY_NAMES[lock.locker] ?? lock.locker} escrow ${lock.escrow} reached its final unlock at ${new Date(lock.finalUnlockTime * 1000).toISOString()} and is expired; its remaining LP is NOT counted as locked.`,
+      text: `${LOCKER_DISPLAY_NAMES[lock.locker] ?? lock.locker} escrow ${lock.escrow} reached its final unlock at ${formatUnlockTimestamp(lock.finalUnlockTime)} and is expired; its remaining LP is NOT counted as locked.`,
       escrow: lock.escrow,
       finalUnlockTime: lock.finalUnlockTime,
     });
@@ -634,15 +722,40 @@ export function classifyLpEvidence(input) {
 
   // §1(a) indicative weighting, recorded as DATA (the frozen core
   // cannot consume it — see the owner-decision finding in the step
-  // record). Majority of LP in a single plain wallet → high.
-  const majorityPlain = plainHoldersOut.find((h) => supply > 0n && BigInt(h.raw) * 2n > supply);
+  // record). Majority of LP in a single plain wallet (aggregated across
+  // all plain token accounts owned by that wallet) -> high.
+  const plainByOwner = new Map();
+  for (const h of plainHoldersOut) {
+    const prev = plainByOwner.get(h.owner) ?? { owner: h.owner, raw: 0n, accounts: [] };
+    prev.raw += BigInt(h.raw);
+    prev.accounts.push(h.account);
+    plainByOwner.set(h.owner, prev);
+  }
+  const majorityOwner = [...plainByOwner.values()]
+    .filter((o) => supply > 0n && o.raw * 2n > supply)
+    .sort((a, b) => (b.raw > a.raw ? 1 : b.raw < a.raw ? -1 : 0))[0] ?? null;
+  const majorityPlain = majorityOwner
+    ? {
+        owner: majorityOwner.owner,
+        account: majorityOwner.accounts[0],
+        accounts: majorityOwner.accounts,
+        raw: majorityOwner.raw.toString(),
+        percent: percentString(basisPointsOf(majorityOwner.raw, supply)),
+      }
+    : null;
   if (majorityPlain) {
     signalCandidates.push({
       key: 'lp-majority-single-plain-wallet',
       class: 2,
       indicativeWeight: 'high',
       weightSource: 'PREP §1(a) indicative weighting: "majority of LP in a single plain wallet → high"',
-      evidence: { owner: majorityPlain.owner, account: majorityPlain.account, percent: majorityPlain.percent },
+      evidence: {
+        owner: majorityPlain.owner,
+        account: majorityPlain.account,
+        accounts: majorityPlain.accounts,
+        raw: majorityPlain.raw,
+        percent: majorityPlain.percent,
+      },
     });
   }
 
@@ -665,8 +778,8 @@ export function classifyLpEvidence(input) {
   // reduction expressed as the ABSENCE of LP flags plus a positive
   // fact row (additive-only scoring stays intact).
   const longLockedRaw = locks
-    .filter((l) => l.status === 'active' && BigInt(l.finalUnlockTime) - now > SIX_MONTHS_SECONDS)
-    .reduce((s, l) => s + BigInt(l.lockedRaw), 0n);
+    .filter((l) => l.status === 'active')
+    .reduce((s, l) => s + BigInt(l.longLockedRaw ?? '0'), 0n);
   const burnedOrLongLockedRaw = incineratorRaw + longLockedRaw;
   let riskReduction = null;
   if (supply > 0n && burnedOrLongLockedRaw * 2n > supply) {
