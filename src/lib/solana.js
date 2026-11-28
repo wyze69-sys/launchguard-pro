@@ -991,6 +991,7 @@ export async function fetchMintFacts(mintAddress, cluster = "mainnet-beta", opti
       ...(holderSetExceedsSupply ? { holderSetExceedsSupply: true } : {}),
       ...(largestAccountsFailed ? { largestAccountsUnavailable: true } : {}),
       supplyUi,
+      supplyRaw: totalRaw.toString(),
       programId,
       extensions,
       liquidity,

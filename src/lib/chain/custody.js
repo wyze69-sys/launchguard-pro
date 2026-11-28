@@ -16,7 +16,7 @@ import {
   pubkeyAt,
   u64At,
 } from './pda.js';
-import { fetchSolPriceUsd } from '../venues/depth.js';
+import { fetchSolPriceUsd, computeDepth } from '../venues/depth.js';
 import { fetchLpEvidence, lpApplicability, INCINERATOR_ADDRESS } from '../venues/lp.js';
 
 export const SUPPORTED_VENUES = Object.keys(VENUES);
@@ -99,7 +99,9 @@ function parseTokenAccount(accountInfo) {
     const mint = typeof info.mint === 'string' && info.mint.length > 0 ? info.mint : null;
     const rawAmt = info.tokenAmount?.amount ?? info.amount ?? null;
     const amount = typeof rawAmt === 'string' && /^\d+$/.test(rawAmt) ? BigInt(rawAmt) : null;
-    return { mint, owner, amount };
+    const rawDec = info.tokenAmount?.decimals;
+    const decimals = typeof rawDec === 'number' && Number.isInteger(rawDec) && rawDec >= 0 && rawDec <= 255 ? rawDec : null;
+    return { mint, owner, amount, decimals };
   }
   const b64 = extractBase64Data(accountInfo);
   if (!b64) return null;
@@ -110,6 +112,7 @@ function parseTokenAccount(accountInfo) {
       mint: pubkeyAt(buf, 0),
       owner: pubkeyAt(buf, 32),
       amount: u64At(buf, 64),
+      decimals: null,
     };
   } catch {
     return null;
@@ -247,7 +250,57 @@ function mapLpToWithdrawalStatus(lpEvidence) {
   return { status: 'unresolved', evidence };
 }
 
-async function computeWithdrawalControl({ rpcCall, verifiedPools, decodedPools, discoveredPoolsByVenue, top20ByAddr, options }) {
+async function resolveSolPrice(options) {
+  if (typeof options?.solPriceUsd === 'number' && Number.isFinite(options.solPriceUsd) && options.solPriceUsd > 0) {
+    return { priceUsd: options.solPriceUsd, source: 'options' };
+  }
+  if (options?.solPriceUsd === undefined) {
+    try {
+      const res = await fetchSolPriceUsd();
+      if (res && typeof res.priceUsd === 'number' && Number.isFinite(res.priceUsd) && res.priceUsd > 0) {
+        return { priceUsd: res.priceUsd, source: res.source ?? 'fetchSolPriceUsd' };
+      }
+    } catch {
+      return { priceUsd: null, source: null };
+    }
+  }
+  return { priceUsd: null, source: null };
+}
+
+function computePoolDepthSummary(pool, { mintAddress, decimals, resolvedSolPrice }) {
+  const decA = pool.mintA === mintAddress ? (decimals ?? pool.infoA?.decimals ?? null) : (pool.infoA?.decimals ?? null);
+  const decB = pool.mintB === mintAddress ? (decimals ?? pool.infoB?.decimals ?? null) : (pool.infoB?.decimals ?? null);
+  const amtA = pool.infoA?.amount ?? null;
+  const amtB = pool.infoB?.amount ?? null;
+  if (amtA === null || amtB === null || decA === null || decB === null) return null;
+
+  const d = computeDepth({
+    venue: pool.venue,
+    mintA: pool.mintA,
+    mintB: pool.mintB,
+    balanceA: { raw: amtA, decimals: decA },
+    balanceB: { raw: amtB, decimals: decB },
+    solPriceUsd: resolvedSolPrice.priceUsd,
+    solPriceSource: resolvedSolPrice.source,
+    dbcReserves: pool.venue === 'meteora-dbc'
+      ? {
+          isMigrated: pool.decoded.isMigrated,
+          baseReserve: pool.decoded.baseReserve,
+          quoteReserve: pool.decoded.quoteReserve,
+        }
+      : undefined,
+  });
+
+  if ((d.kind === 'constant-product' || d.kind === 'bonding-curve') && d.depthUsd === null && resolvedSolPrice.priceUsd === null) {
+    return null;
+  }
+  return { kind: d.kind, twoSided: d.twoSided, depthUsd: d.depthUsd };
+}
+
+async function computeWithdrawalControl({
+  rpcCall, verifiedPools, decodedPools, discoveredPoolsByVenue, top20ByAddr,
+  mintAddress, decimals, resolvedSolPrice, options,
+}) {
   const transport = { call: (method, params) => rpcCall(method, params) };
   // Sort verified exclusion-candidate pools descending by top-20 vault balance.
   const candidates = verifiedPools
@@ -266,12 +319,14 @@ async function computeWithdrawalControl({ rpcCall, verifiedPools, decodedPools, 
     if (handledPools.has(pool.poolAddress)) continue;
     handledPools.add(pool.poolAddress);
 
+    const depth = computePoolDepthSummary(pool, { mintAddress, decimals, resolvedSolPrice });
+
     if (!lpApplicability(pool.venue).applicable || !pool.lpMint) {
-      out.push({ venue: pool.venue, vault: pool.targetVault, status: 'unresolved', evidence: { reason: 'position-or-non-fungible-lp' } });
+      out.push({ venue: pool.venue, vault: pool.targetVault, status: 'unresolved', evidence: { reason: 'position-or-non-fungible-lp' }, depth });
       continue;
     }
     if (lpLargestCalls >= LP_LARGEST_CALL_CAP) {
-      out.push({ venue: pool.venue, vault: pool.targetVault, status: 'unresolved', evidence: { reason: 'lp-call-budget-cap' } });
+      out.push({ venue: pool.venue, vault: pool.targetVault, status: 'unresolved', evidence: { reason: 'lp-call-budget-cap' }, depth });
       continue;
     }
     lpLargestCalls += 1;
@@ -284,9 +339,9 @@ async function computeWithdrawalControl({ rpcCall, verifiedPools, decodedPools, 
         nowSeconds: options?.nowSeconds,
       });
       const mapped = mapLpToWithdrawalStatus(lpEvidence);
-      out.push({ venue: pool.venue, vault: pool.targetVault, status: mapped.status, evidence: mapped.evidence });
+      out.push({ venue: pool.venue, vault: pool.targetVault, status: mapped.status, evidence: mapped.evidence, depth });
     } catch (err) {
-      out.push({ venue: pool.venue, vault: pool.targetVault, status: 'unresolved', evidence: { error: err?.message ?? String(err) } });
+      out.push({ venue: pool.venue, vault: pool.targetVault, status: 'unresolved', evidence: { error: err?.message ?? String(err) }, depth });
     }
   }
 
@@ -308,21 +363,9 @@ async function computeWithdrawalControl({ rpcCall, verifiedPools, decodedPools, 
 
 async function computeExitProbe({
   curveDecoded, batchFailed, decodedPools, discoveredPoolsByVenue, liquidity,
-  poolVerificationFailed, decimals, extensions, options,
+  poolVerificationFailed, decimals, extensions, resolvedSolPrice,
 }) {
-  let solPriceUsd = typeof options?.solPriceUsd === 'number' && Number.isFinite(options.solPriceUsd) && options.solPriceUsd > 0
-    ? options.solPriceUsd
-    : null;
-  if (solPriceUsd === null && options?.solPriceUsd === undefined) {
-    try {
-      const res = await fetchSolPriceUsd();
-      if (res && typeof res.priceUsd === 'number' && Number.isFinite(res.priceUsd) && res.priceUsd > 0) {
-        solPriceUsd = res.priceUsd;
-      }
-    } catch {
-      solPriceUsd = null;
-    }
-  }
+  const solPriceUsd = resolvedSolPrice?.priceUsd ?? null;
   if (solPriceUsd === null) {
     return { inputUsd: 1000, netOutUsd: null, routesChecked: [], complete: false, reason: 'price-unavailable' };
   }
@@ -579,9 +622,10 @@ export async function buildCustodyFacts({
               if (infoA.amount === null || infoB.amount === null) continue;
               const expectedAuth = SHARED_VENUE_AUTHORITIES[pool.venue] ?? pool.poolAddress;
               if (infoA.owner !== expectedAuth || infoB.owner !== expectedAuth) continue;
-              verifiedPools.push(pool);
-              if (pool.mintA === mintAddress) verifiedByTargetVault.set(pool.vaultA, pool);
-              if (pool.mintB === mintAddress) verifiedByTargetVault.set(pool.vaultB, pool);
+              const verifiedPool = { ...pool, infoA, infoB };
+              verifiedPools.push(verifiedPool);
+              if (pool.mintA === mintAddress) verifiedByTargetVault.set(pool.vaultA, verifiedPool);
+              if (pool.mintB === mintAddress) verifiedByTargetVault.set(pool.vaultB, verifiedPool);
             }
           }
         }
@@ -617,6 +661,8 @@ export async function buildCustodyFacts({
     readableBatch,
   });
 
+  const resolvedSolPrice = await resolveSolPrice(options);
+
   const [withdrawalControl, exitProbe] = await Promise.all([
     computeWithdrawalControl({
       rpcCall,
@@ -624,6 +670,9 @@ export async function buildCustodyFacts({
       decodedPools,
       discoveredPoolsByVenue,
       top20ByAddr,
+      mintAddress,
+      decimals,
+      resolvedSolPrice,
       options,
     }),
     computeExitProbe({
@@ -635,7 +684,7 @@ export async function buildCustodyFacts({
       poolVerificationFailed,
       decimals,
       extensions,
-      options,
+      resolvedSolPrice,
     }),
   ]);
 
