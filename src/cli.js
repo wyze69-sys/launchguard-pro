@@ -36,6 +36,17 @@ import {
   toGateInput,
 } from "./lib/checks/sellsim.js";
 import {
+  resolveOutputMode,
+  isColorEnabled,
+  GLOBAL_HELP,
+  formatCommandHelp,
+  renderHumanResult,
+  formatBatchRowHuman,
+  formatBatchSummaryHuman,
+  renderHumanError,
+  createSpinner,
+} from "./lib/ops/cli-ui.js";
+import {
   runGate,
   runDoctor,
   resolvePolicy,
@@ -67,7 +78,11 @@ const VALUE_FLAG_KEYS = {
 
 const BOOL_FLAG_KEYS = {
   "--human": "human",
+  "--json": "json",
   "--lenient": "lenient",
+  "--help": "help",
+  "-h": "help",
+  "--version": "version",
   "--full": "full",
   "--dust": "dust",
   "--deep": "deep",
@@ -75,7 +90,7 @@ const BOOL_FLAG_KEYS = {
 };
 
 const GLOBAL_VALUE_FLAGS = new Set(["--cluster"]);
-const GLOBAL_BOOL_FLAGS = new Set(["--human", "--lenient"]);
+const GLOBAL_BOOL_FLAGS = new Set(["--human", "--json", "--lenient", "--help", "-h", "--version"]);
 
 const COMMAND_SPECS = {
   gate: { maxPos: 1, flags: new Set(["--policy", "--preset", "--blacklist", "--sell-gate", "--full"]) },
@@ -92,6 +107,9 @@ function parseArgs(argv) {
   const args = {
     _: [],
     human: false,
+    json: false,
+    help: false,
+    version: false,
     lenient: false,
     full: false,
     deep: false,
@@ -102,7 +120,7 @@ function parseArgs(argv) {
   let endOfOptions = false;
   let command = null;
 
-  // Phase 1: allow documented global flags (--cluster, --human, --lenient) before the command.
+  // Phase 1: allow documented global flags (--cluster, --human, --json, --lenient, --help, -h, --version) before the command.
   while (i < argv.length) {
     const tok = argv[i];
     if (tok === "--") {
@@ -110,12 +128,17 @@ function parseArgs(argv) {
       i += 1;
       break;
     }
+    if (tok === "-h") {
+      args.help = true;
+      i += 1;
+      continue;
+    }
     if (!tok.startsWith("--")) {
       command = tok;
       i += 1;
       break;
     }
-    if (tok === "--human" || tok === "--lenient") {
+    if (GLOBAL_BOOL_FLAGS.has(tok)) {
       args[BOOL_FLAG_KEYS[tok]] = true;
       i += 1;
       continue;
@@ -156,10 +179,36 @@ function parseArgs(argv) {
 
   if (!command) return args;
   args._.push(command);
+  if (command === "help") {
+    while (i < argv.length) {
+      const tok = argv[i];
+      if (tok === "--") {
+        endOfOptions = true;
+        i += 1;
+        continue;
+      }
+      if (!endOfOptions && (tok === "--help" || tok === "-h")) {
+        args.help = true;
+      } else if (!endOfOptions && tok === "--version") {
+        args.version = true;
+      } else if (!endOfOptions && tok === "--human") {
+        args.human = true;
+      } else if (!endOfOptions && tok === "--json") {
+        args.json = true;
+      } else {
+        args._.push(tok);
+      }
+      i += 1;
+    }
+    return args;
+  }
   if (!Object.hasOwn(COMMAND_SPECS, command)) {
     if (!endOfOptions) {
       for (let j = i; j < argv.length && argv[j] !== "--"; j++) {
         if (argv[j] === "--human") args.human = true;
+        else if (argv[j] === "--json") args.json = true;
+        else if (argv[j] === "--help" || argv[j] === "-h") args.help = true;
+        else if (argv[j] === "--version") args.version = true;
       }
     }
     return args;
@@ -171,6 +220,10 @@ function parseArgs(argv) {
     const tok = argv[i];
     if (!endOfOptions && tok === "--") {
       endOfOptions = true;
+      continue;
+    }
+    if (!endOfOptions && tok === "-h") {
+      args.help = true;
       continue;
     }
     if (endOfOptions || !tok.startsWith("--")) {
@@ -242,6 +295,18 @@ function emit(output, { human = false, headline = null } = {}) {
   process.stdout.write(JSON.stringify(output) + "\n");
 }
 
+function emitCommandOutput({ command, output, headline, isHuman, color }) {
+  if (!isHuman) {
+    process.stdout.write(JSON.stringify(output) + "\n");
+    return;
+  }
+  if (command === "gate" || command === "scan" || command === "sellsim") {
+    process.stdout.write(renderHumanResult({ command, output, headline, color }));
+    return;
+  }
+  emit(output, { human: true, headline });
+}
+
 const USAGE =
   "launchguard-pro gate <mint> [--policy <file>] [--preset <name>] [--blacklist <file>] [--sell-gate <sellsim-result.json>] [--full] | " +
   "launchguard-pro sellsim <mint> [--amount <raw>] [--dust] | " +
@@ -275,11 +340,13 @@ function writeCliWarning(msg) {
   process.stderr.write(`${msg}\n`);
 }
 
-function errorExit({ command, mint = null, cluster, error, started, human }) {
-  emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), {
-    human,
-    headline: `ERROR — ${error.kind}: ${error.message}`,
-  });
+function errorExit({ command, knownCommand = null, mint = null, cluster, error, started, human, color = false, isUsageError = false }) {
+  const errorObj = buildErrorObject({ command, mint, cluster, error, started, now: Date.now });
+  if (human) {
+    process.stderr.write(renderHumanError({ command: knownCommand, errorObj, isUsageError, color }));
+  } else {
+    process.stdout.write(JSON.stringify(errorObj) + "\n");
+  }
   return 2;
 }
 
@@ -406,11 +473,55 @@ async function main(argv) {
   const [command, mint] = args._;
   const cluster = args.cluster ?? "mainnet-beta";
   const started = Date.now();
+  const mode = resolveOutputMode(argv);
+  const isHuman = mode === "human";
+  const color = isColorEnabled({ mode });
 
-  if (!command || !Object.hasOwn(COMMAND_SPECS, command)) {
-    const error = new GateError("rpc_unreachable", `Unknown or missing command "${command ?? ""}". Usage: ${USAGE}`);
-    emit(buildErrorObject({ command: command ?? "gate", mint: mint ?? null, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
+  if (args.version) {
+    const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+    process.stdout.write(`launchguard-pro ${pkg.version}\n`);
+    return 0;
+  }
+
+  if (command === "help") {
+    const topic = mint;
+    if (!topic) {
+      process.stdout.write(GLOBAL_HELP + "\n");
+      return 0;
+    }
+    if (Object.hasOwn(COMMAND_SPECS, topic)) {
+      process.stdout.write(formatCommandHelp(topic) + "\n");
+      return 0;
+    }
+    process.stderr.write(`Unknown command: ${topic}\n${GLOBAL_HELP}\n`);
     return 2;
+  }
+
+  if (args.help) {
+    if (!command) {
+      process.stdout.write(GLOBAL_HELP + "\n");
+      return 0;
+    }
+    if (Object.hasOwn(COMMAND_SPECS, command)) {
+      process.stdout.write(formatCommandHelp(command) + "\n");
+      return 0;
+    }
+    process.stderr.write(`Unknown command: ${command}\n${GLOBAL_HELP}\n`);
+    return 2;
+  }
+
+  if (!command) {
+    if (isHuman) {
+      process.stdout.write(GLOBAL_HELP + "\n");
+      return 0;
+    }
+    const error = new GateError("rpc_unreachable", `Unknown or missing command "". Usage: ${USAGE}`);
+    return errorExit({ command: "gate", knownCommand: null, mint: null, cluster, error, started, human: false, color, isUsageError: true });
+  }
+
+  if (!Object.hasOwn(COMMAND_SPECS, command)) {
+    const error = new GateError("rpc_unreachable", `Unknown or missing command "${command}". Usage: ${USAGE}`);
+    return errorExit({ command, knownCommand: null, mint: mint ?? null, cluster, error, started, human: isHuman, color, isUsageError: true });
   }
 
   if (args.issues.length) {
@@ -420,7 +531,7 @@ async function main(argv) {
         `${args.issues.map((issue) => issue.message).join("; ")}. Usage: ${USAGE}`,
         "Check the command syntax and allowed flags, or pass --lenient to warn and ignore unknown/disallowed items.",
       );
-      return errorExit({ command, mint: mint ?? null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: mint ?? null, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
     for (const issue of args.issues) {
       writeCliWarning(formatLenientCliWarning(issue));
@@ -432,21 +543,21 @@ async function main(argv) {
     const file = mint;
     if (!file) {
       const error = new GateError("rpc_unreachable", "No bundle file given. Usage: launchguard-pro verify-bundle <file>");
-      return errorExit({ command, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
     let text;
     try {
       text = await readFile(file, "utf8");
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Bundle file could not be read: ${err.message}`, "Pass the path of a bundle file written by `scan --bundle`.");
-      return errorExit({ command, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, cluster, error, started, human: isHuman, color });
     }
     let parsed;
     try {
       parsed = JSON.parse(text);
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Bundle file is not valid JSON: ${err.message}`, "Pass an unmodified bundle file written by `scan --bundle`.");
-      return errorExit({ command, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, cluster, error, started, human: isHuman, color });
     }
     const verdict = await verifyBundle(text);
     const output = {
@@ -460,7 +571,7 @@ async function main(argv) {
       ...verdict,
     };
     emit(output, {
-      human: args.human,
+      human: isHuman,
       headline: verdict.ok
         ? `VERIFY-BUNDLE — OK: report recomputes exactly from the recorded evidence (score ${verdict.recomputedScore}, digest match ${verdict.digestMatch})`
         : `VERIFY-BUNDLE — FAILED: ${verdict.checks.filter((c) => !c.ok).map((c) => c.name).join(", ") || "unknown check"}`,
@@ -472,7 +583,7 @@ async function main(argv) {
   if (command === "timeline") {
     if (!mint) {
       const error = new GateError("mint_not_found", "No mint address given. Usage: launchguard-pro timeline <mint> --state <file> [--out <html-file>]");
-      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
     const statePath = args.state ?? DEFAULT_STATE_PATH;
     let state;
@@ -480,7 +591,7 @@ async function main(argv) {
       state = JSON.parse(await readFile(statePath, "utf8"));
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Watch state file could not be read: ${err.message}`, "Pass the state file written by `watch` via --state.");
-      return errorExit({ command, mint, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
     }
     let timeline;
     try {
@@ -488,7 +599,7 @@ async function main(argv) {
     } catch (err) {
       if (err instanceof TimelineError) {
         const error = new GateError(err.kind, err.message, "Run `watch` over this mint first so its history exists in the state file.");
-        return errorExit({ command, mint, cluster, error, started, human: args.human });
+        return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
       }
       throw err;
     }
@@ -507,11 +618,11 @@ async function main(argv) {
         output.html_file = args.out;
       } catch (err) {
         const error = new GateError("rpc_unreachable", `Timeline HTML could not be written: ${err.message}`);
-        return errorExit({ command, mint, cluster, error, started, human: args.human });
+        return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
       }
     }
     emit(output, {
-      human: args.human,
+      human: isHuman,
       headline: `TIMELINE — ${timeline.report_count} report(s), ${timeline.alerts.filter((a) => a.status === "fired").length} alert(s), ${timeline.gaps.length} gap(s) for ${mint}`,
     });
     return 0;
@@ -522,14 +633,13 @@ async function main(argv) {
     endpoint = getRpcEndpoint(cluster);
   } catch (err) {
     const error = new GateError("rpc_unreachable", err.message, "Set LAUNCHGUARD_RPC_MAINNET to an https RPC endpoint (or http on localhost).");
-    emit(buildErrorObject({ command, mint: mint ?? null, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-    return 2;
+    return errorExit({ command, knownCommand: command, mint: mint ?? null, cluster, error, started, human: isHuman, color });
   }
   const transport = createFetchTransport(endpoint);
 
   if (command === "doctor") {
     const { output, exitCode, headline } = await runDoctor({ transport, endpoint, cluster });
-    emit(output, { human: args.human, headline });
+    emit(output, { human: isHuman, headline });
     return exitCode;
   }
 
@@ -540,15 +650,16 @@ async function main(argv) {
   if (command === "sellsim") {
     if (!mint) {
       const error = new GateError("mint_not_found", "No mint address given. Usage: launchguard-pro sellsim <mint> [--amount <raw>] [--dust] [--human]");
-      emit(buildErrorObject({ command, mint: null, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-      return 2;
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
+    const spinner = isHuman ? createSpinner({ mint }) : { start() {}, stop() {} };
+    spinner.start();
     try {
       const { holder, second, decimals, programId, holderSource } = await resolveLargestHolder(mint, { transport });
       if (!holder) {
+        spinner.stop();
         const error = new GateError("mint_not_found", `No holder accounts could be read for mint ${mint}; the sell probe needs a largest holder to simulate as.`);
-        emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-        return 2;
+        return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
       }
       const result = await runSellSimulation(mint, {
         transport,
@@ -572,15 +683,19 @@ async function main(argv) {
         // no holderSource is supplied).
         ...(holderSource?.degraded ? { holderSource } : {}),
       });
-      emit(
-        { schema_version: SCHEMA_VERSION, command: "sellsim", mint, cluster, elapsed_ms: Date.now() - started, data_as_of: new Date().toISOString(), sell_simulation: result },
-        { human: args.human, headline: result.wording },
-      );
+      spinner.stop();
+      emitCommandOutput({
+        command,
+        output: { schema_version: SCHEMA_VERSION, command: "sellsim", mint, cluster, elapsed_ms: Date.now() - started, data_as_of: new Date().toISOString(), sell_simulation: result },
+        headline: result.wording,
+        isHuman,
+        color,
+      });
       return result.verdict === "failed" && result.sell_block ? 1 : 0;
     } catch (err) {
+      spinner.stop();
       const error = toGateError(err);
-      emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-      return 2;
+      return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
     }
   }
 
@@ -589,7 +704,7 @@ async function main(argv) {
   if (command === "scan") {
     if (!mint) {
       const error = new GateError("mint_not_found", "No mint address given. Usage: launchguard-pro scan <mint> --deep [--deep-budget N] [--bundle <file>] [--human]");
-      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
     // §10.4: deep scans refuse up front on a public endpoint.
     if (classifyEndpoint(endpoint).kind === "public") {
@@ -598,16 +713,18 @@ async function main(argv) {
         `Refusing a deep scan on the public RPC endpoint (${classifyEndpoint(endpoint).host}): deep scans are refused on public RPC (§10.4), not degraded.`,
         "Set LAUNCHGUARD_RPC_MAINNET to a free keyed endpoint (e.g. a free Helius key) and retry.",
       );
-      return errorExit({ command, mint, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
     }
     let deepBudget;
     if (args.deepBudget !== undefined) {
       deepBudget = Number.parseInt(args.deepBudget, 10);
       if (!Number.isFinite(deepBudget) || deepBudget <= 0) {
         const error = new GateError("rpc_unreachable", `--deep-budget must be a positive integer, got "${args.deepBudget}".`);
-        return errorExit({ command, mint, cluster, error, started, human: args.human });
+        return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color, isUsageError: true });
       }
     }
+    const spinner = isHuman ? createSpinner({ mint }) : { start() {}, stop() {} };
+    spinner.start();
     try {
       let bundleInfo = null;
       let preCaptured = null;
@@ -617,11 +734,13 @@ async function main(argv) {
         try {
           await writeFile(args.bundle, text, "utf8");
         } catch (err) {
+          spinner.stop();
           const error = new GateError("rpc_unreachable", `Bundle file could not be written: ${err.message}`);
-          return errorExit({ command, mint, cluster, error, started, human: args.human });
+          return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
         }
         bundleInfo = { path: args.bundle, digest, file_digest: bundleFileDigest(text), pair_count: bundle.evidence.pairCount };
         if (!args.deep) {
+          spinner.stop();
           const output = {
             schema_version: SCHEMA_VERSION,
             command,
@@ -637,18 +756,20 @@ async function main(argv) {
             bundle: bundleInfo,
           };
           const tail = `bundle written to ${args.bundle} (digest ${digest.slice(0, 12)}…)`;
-          emit(output, { human: args.human, headline: formatScanHeadline(result, tail) });
+          emitCommandOutput({ command, output, headline: formatScanHeadline(result, tail), isHuman, color });
           return 0;
         }
         preCaptured = { bundle, report, digest, facts, result };
       }
       const { output, headline } = await runDeepScan(mint, { transport, endpoint, cluster, deepBudget, started, preCaptured });
       if (bundleInfo) output.bundle = bundleInfo;
-      emit(output, { human: args.human, headline });
+      spinner.stop();
+      emitCommandOutput({ command, output, headline, isHuman, color });
       return 0;
     } catch (err) {
+      spinner.stop();
       const error = toGateError(err);
-      return errorExit({ command, mint, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
     }
   }
 
@@ -667,7 +788,7 @@ async function main(argv) {
       }
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Policy could not be loaded: ${err.message}`, "Fix the policy file, or omit --policy to use the balanced preset.");
-      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color });
     }
     let blacklist = new Set();
     if (args.blacklist) {
@@ -675,7 +796,7 @@ async function main(argv) {
         blacklist = await loadBlacklistFile(args.blacklist);
       } catch (err) {
         const error = new GateError("rpc_unreachable", `Blacklist could not be loaded: ${err.message}`, "Fix the blacklist file (one mint per line), or omit --blacklist.");
-        return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+        return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color });
       }
     }
 
@@ -696,7 +817,7 @@ async function main(argv) {
       };
       const channels = Object.keys(deliveries);
       emit(output, {
-        human: args.human,
+        human: isHuman,
         headline: channels.length
           ? `TEST ALERT — sent via ${channels.join(", ")}: ${channels.map((c) => `${c} ${deliveries[c].ok ? "ok" : "FAILED"}`).join(", ")}`
           : "TEST ALERT — no delivery channels configured (set --webhook/--discord or the LAUNCHGUARD_TELEGRAM_*/LAUNCHGUARD_DISCORD_WEBHOOK env vars)",
@@ -711,7 +832,7 @@ async function main(argv) {
         `Mint list source "${bad}" was not passed as a positional (use "-- ${bad}" if it is a file); refusing to substitute stdin.`,
         `Pass a readable file (use "-- ${bad}" for dash-prefixed names), or - for stdin.`,
       );
-      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
 
     let mints;
@@ -719,11 +840,11 @@ async function main(argv) {
       mints = await readMintList(mint);
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Mint list could not be read: ${err.message}`, "Pass a file with one mint per line, or - for stdin.");
-      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color });
     }
     if (!mints.length) {
       const error = new GateError("rpc_unreachable", `No mints in the input list. Usage: launchguard-pro ${command} [<file>|-]`);
-      return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+      return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
     }
 
     if (command === "batch") {
@@ -732,7 +853,7 @@ async function main(argv) {
         const raw = String(args.concurrency).trim();
         if (!/^[1-9]\d*$/.test(raw)) {
           const error = new GateError("rpc_unreachable", `--concurrency must be a positive integer, got "${args.concurrency}".`);
-          return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+          return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
         }
         concurrency = Number.parseInt(raw, 10);
       }
@@ -742,7 +863,7 @@ async function main(argv) {
         const parsed = Number(raw);
         if (!/^\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(parsed) || parsed < 0) {
           const error = new GateError("rpc_unreachable", `--cache-ttl must be a non-negative number of seconds, got "${args.cacheTtl}".`);
-          return errorExit({ command, mint: null, cluster, error, started, human: args.human });
+          return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
         }
         cacheTtlMs = parsed * 1000;
       }
@@ -755,28 +876,24 @@ async function main(argv) {
         blacklist,
         ...(concurrency !== undefined ? { concurrency } : {}),
         ...(cacheTtlMs !== undefined ? { cacheTtlMs } : {}),
-        // D1 repair (§10.3 streamable NDJSON; §1(e) a killed run keeps
-        // finished rows) + L9-D1 repair (documented CLI promise: rows
-        // to stdout IN INPUT ORDER): stream through the library's
-        // ordered callback, which emits the longest completed in-order
-        // prefix as scans finish — never completion order, never a
-        // full buffer-until-the-end. Consequence, inherent to ordered
-        // streaming: a slow early mint delays the rows behind it even
-        // when they finished first; rows already in the prefix are on
-        // stdout before a mid-run kill.
         onOrderedRow: (row) => {
-          process.stdout.write(JSON.stringify(row) + "\n");
+          if (isHuman) {
+            process.stdout.write(formatBatchRowHuman(row, { color }) + "\n");
+          } else {
+            process.stdout.write(JSON.stringify(row) + "\n");
+          }
         },
       });
       if (result.error) {
-        emit(result.error, { human: args.human, headline: `ERROR — ${result.error.error.kind}: ${result.error.error.message}` });
+        if (isHuman) {
+          process.stderr.write(renderHumanError({ command, errorObj: result.error, isUsageError: false, color }));
+        } else {
+          process.stdout.write(JSON.stringify(result.error) + "\n");
+        }
         return result.exitCode;
       }
-      // Rows were already written by onOrderedRow as the in-order
-      // prefix advanced; writing result.rows here as well would
-      // duplicate every row.
-      if (args.human) {
-        process.stderr.write(JSON.stringify({ command: "batch", summary: result.summary, calls_used: result.callsUsed }) + "\n");
+      if (isHuman) {
+        process.stdout.write(formatBatchSummaryHuman(result.summary) + "\n");
       }
       return result.exitCode;
     }
@@ -811,14 +928,13 @@ async function main(argv) {
       })),
       ...(result.error ? { error: result.error } : {}),
     };
-    emit(output, { human: args.human, headline: result.headline });
+    emit(output, { human: isHuman, headline: result.headline });
     return result.exitCode;
   }
 
   if (!mint) {
     const error = new GateError("mint_not_found", "No mint address given. Usage: launchguard-pro gate <mint> [--policy <file>] [--blacklist <file>] [--human]");
-    emit(buildErrorObject({ command, mint: null, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-    return 2;
+    return errorExit({ command, knownCommand: command, mint: null, cluster, error, started, human: isHuman, color, isUsageError: true });
   }
 
   let policy;
@@ -834,8 +950,7 @@ async function main(argv) {
     }
   } catch (err) {
     const error = new GateError("rpc_unreachable", `Policy could not be loaded: ${err.message}`, "Fix the policy file, or omit --policy to use the balanced preset.");
-    emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-    return 2;
+    return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
   }
 
   let blacklist = new Set();
@@ -844,8 +959,7 @@ async function main(argv) {
       blacklist = await loadBlacklistFile(args.blacklist);
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Blacklist could not be loaded: ${err.message}`, "Fix the blacklist file (one mint per line), or omit --blacklist.");
-      emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-      return 2;
+      return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
     }
   }
 
@@ -867,24 +981,39 @@ async function main(argv) {
       if (gateInput) extraGates = gateInput;
     } catch (err) {
       const error = new GateError("rpc_unreachable", `Sell-gate file could not be loaded: ${err.message}`, "Pass a sellsim result JSON (from `launchguard-pro sellsim <mint>`), or omit --sell-gate.");
-      emit(buildErrorObject({ command, mint, cluster, error, started, now: Date.now }), { human: args.human, headline: `ERROR — ${error.kind}: ${error.message}` });
-      return 2;
+      return errorExit({ command, knownCommand: command, mint, cluster, error, started, human: isHuman, color });
     }
   }
 
-  const { output, exitCode, headline } = await runGate(mint, {
-    transport,
-    endpoint,
-    cluster,
-    policy,
-    policySource,
-    blacklist,
-    mode: args.full ? "full" : "gate",
-    ...(extraGates !== undefined ? { extraGates } : {}),
-  });
+  const spinner = isHuman ? createSpinner({ mint }) : { start() {}, stop() {} };
+  spinner.start();
+  let gateRes;
+  try {
+    gateRes = await runGate(mint, {
+      transport,
+      endpoint,
+      cluster,
+      policy,
+      policySource,
+      blacklist,
+      mode: args.full ? "full" : "gate",
+      ...(extraGates !== undefined ? { extraGates } : {}),
+    });
+  } finally {
+    spinner.stop();
+  }
+  const { output, exitCode, headline } = gateRes;
+  if (output?.error) {
+    if (isHuman) {
+      process.stderr.write(renderHumanError({ command, errorObj: output, isUsageError: false, color }));
+    } else {
+      process.stdout.write(JSON.stringify(output) + "\n");
+    }
+    return exitCode;
+  }
   const hasFloor = output.confidence?.reasons?.some((r) => /Holder count is a floor/i.test(r));
   const humanHeadline = hasFloor ? `${headline} · holder_count is a floor (>=20)` : headline;
-  emit(output, { human: args.human, headline: humanHeadline });
+  emitCommandOutput({ command, output, headline: humanHeadline, isHuman, color });
   return exitCode;
 }
 
