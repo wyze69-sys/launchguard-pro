@@ -646,3 +646,13 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - `node cohort-tools/run-cohort-v2.mjs init` initialized `cohort-v2/state.json` (untracked/local) against windows `["2026-11-30","2026-12-01","2026-12-02","2026-12-03"]` with `frozen_risk_sha256: "0ee0215c4c59c375a0f1dccfe7036f12d4044d4a950f2f7ab995c6a308358648"`.
   - `node cohort-tools/controls-v2.mjs check` returned `"overall": "pass"` (all 3 `perMint` positive-control checks and all 5 `labelCases` passed).
 
+---
+
+## Prompt 19 — Study v2 registration records (append-only evidence)
+
+- **Registration records (`study/REGISTRATION-RECORDS.md`):** Created verbatim as a separate append-only record (not part of the registration bundle) capturing both pre-window-1 registrations and the owner's 2026-11-29 devnet decision:
+  - Public GitHub commit: `7e276cec7c623638fe16644f55f1860f1a9d3d14` (`wyze69-sys/launchguard`, `STUDY-V2-REGISTRATION.md`), committed 2026-11-29 00:06 Asia/Phnom_Penh.
+  - Solana devnet memo tx: `5BKZmDnFtbD6vgYqzGQCSVCjVsz8QAVusDNWQ8kSMNWYj5DLWNVtchDZkNTXVXYejraFpsPdnMrAosGjjcP5K4mL` (slot `527495758`, 2026-11-29 13:22 Asia/Phnom_Penh, signed by `8bWFLsvxctcnxwGrXzAiPb1eTsJU6hJxwRtJGQkVkzLM`).
+- **Immutability verification:** `study/REGISTRATION.md` left completely untouched (SHA-256 remains `c4c55c1abce73e8a17889ccd188087388b4548325a4290d55e34a06acef74ff0`), and no code or Prompt 17 registered file changed (10/10 manifest SHA-256 hashes unchanged).
+
+
