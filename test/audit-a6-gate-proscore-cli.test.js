@@ -227,7 +227,7 @@ test("#14: CLI scan --deep --bundle runs both and --human leads with BLOCK on Cl
     const bundlePath = join(dir, "combo-bundle.json");
     const { stdout, stderr } = await execFileAsync(
       process.execPath,
-      [CLI, "scan", BLOCK_MINT, "--deep", "--bundle", bundlePath, "--deep-budget", "5", "--human"],
+      [CLI, "scan", BLOCK_MINT, "--deep", "--bundle", bundlePath, "--deep-budget", "5"],
       { env: { ...process.env, LAUNCHGUARD_RPC_MAINNET: endpoint } },
     );
     const out = JSON.parse(stdout);
@@ -236,8 +236,16 @@ test("#14: CLI scan --deep --bundle runs both and --human leads with BLOCK on Cl
     assert.ok(out.deep && typeof out.deep === "object", "deep section must be present on --deep --bundle");
     assert.equal(out.proAssessment?.kind, "pro-assessment", "proAssessment must be present on --deep --bundle");
     assert.equal(out.bundle?.path, bundlePath, "bundle section must be present on --deep --bundle");
-    assert.match(stderr, /^BLOCK\b/, `--human headline on BLOCK mint must lead with BLOCK, got: ${stderr}`);
-    assert.match(stderr, /transfersPaused/, `--human headline on BLOCK mint must name gatesFired, got: ${stderr}`);
+    assert.equal(stderr, "");
+
+    const humanRes = await execFileAsync(
+      process.execPath,
+      [CLI, "scan", BLOCK_MINT, "--deep", "--bundle", bundlePath, "--deep-budget", "5", "--human"],
+      { env: { ...process.env, LAUNCHGUARD_RPC_MAINNET: endpoint } },
+    );
+    assert.match(humanRes.stdout, /^BLOCK\b/, `--human headline on BLOCK mint must lead with BLOCK, got: ${humanRes.stdout}`);
+    assert.match(humanRes.stdout, /transfersPaused/, `--human headline on BLOCK mint must name gatesFired, got: ${humanRes.stdout}`);
+    assert.equal(humanRes.stderr, "");
   } finally {
     server.close();
   }

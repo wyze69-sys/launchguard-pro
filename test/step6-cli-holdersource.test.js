@@ -79,19 +79,19 @@ before(async () => {
 });
 after(() => server.close());
 
-async function cliSellsim(mint) {
+async function cliSellsim(mint, extraFlags = []) {
   try {
-    const { stdout, stderr } = await run(process.execPath, [CLI, "sellsim", mint, "--human"], {
+    const { stdout, stderr } = await run(process.execPath, [CLI, "sellsim", mint, ...extraFlags], {
       env: { ...process.env, LAUNCHGUARD_RPC_MAINNET: endpoint },
     });
-    return { code: 0, out: JSON.parse(stdout), stderr };
+    return { code: 0, stdout, out: extraFlags.includes("--human") ? null : JSON.parse(stdout), stderr };
   } catch (err) {
-    return { code: err.code, out: JSON.parse(err.stdout), stderr: err.stderr };
+    return { code: err.code, stdout: err.stdout, out: extraFlags.includes("--human") ? null : JSON.parse(err.stdout), stderr: err.stderr };
   }
 }
 
 test("repair-cli: CLI sellsim on a degraded (DAS-sampled) holder resolution emits the coverage marking in evidence/coverage, not in the headline", async () => {
-  const { code, out, stderr } = await cliSellsim(DEGRADED_MINT);
+  const { code, out } = await cliSellsim(DEGRADED_MINT);
   assert.equal(code, 0);
   const sim = out.sell_simulation;
   assert.equal(sim.verdict, "succeeded");
@@ -104,8 +104,11 @@ test("repair-cli: CLI sellsim on a degraded (DAS-sampled) holder resolution emit
   assert.equal(sim.evidence.holder_source.sample.accounts_seen, 2);
   // Owner presentation directive: the human headline leads with the
   // measured result and carries no degradation/coverage wording.
-  assert.ok(stderr.startsWith("A sell of 1000000 base units"), stderr);
-  assert.ok(!/degrad|coverage/i.test(stderr), stderr);
+  const humanRes = await cliSellsim(DEGRADED_MINT, ["--human"]);
+  assert.equal(humanRes.code, 0);
+  assert.ok(humanRes.stdout.startsWith("A sell of 1000000 base units"), humanRes.stdout);
+  assert.ok(!/degrad|coverage/i.test(humanRes.stdout), humanRes.stdout);
+  assert.equal(humanRes.stderr, "");
 });
 
 test("repair-cli: CLI sellsim on a normal holder resolution keeps the pre-fix output shape exactly (no coverage key, no evidence.holder_source)", async () => {

@@ -665,5 +665,25 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   3. **Project layout:** Added subfolder names (`chain/`, `venues/`, `scoring/`, `checks/`, `evidence/`, `ops/`) and `custody.js`, updated `FREEZE.md` note (A-10 + v2 re-freeze), updated `test/` count to 564 tests, and added `study/`, `cohort-v2/`, `cohort/`, and `cohort-tools/` descriptions.
 - **Immutability & verification:** No registered study file was touched (`study/REGISTRATION.md` SHA-256 `c4c55c1abce73e8a17889ccd188087388b4548325a4290d55e34a06acef74ff0` and all 10 manifest hashes unchanged); `node --test "test/*.test.js"` passed 564/564.
 
+---
+
+## Prompt 20 — CLI UX round (help, human output, progress, colour)
+
+- **New UI module (`src/lib/ops/cli-ui.js`) & CLI wiring (`src/cli.js`):**
+  - Deterministic output mode resolution (`resolveOutputMode`: last `--human`/`--json` flag > `LAUNCHGUARD_JSON=1`/`LAUNCHGUARD_HUMAN=1` > `process.stdout.isTTY`).
+  - Real help system (`help`, `help <command>`, `--help`, `-h`, bare invocation in HUMAN mode, `help <unknown>` -> stderr + exit 2) and `--version` (`launchguard-pro 0.1.0` read at runtime from `package.json`).
+  - Full HUMAN rendering on stdout for `gate`, `scan`, `sellsim`, and `batch` (with `watch`, `timeline`, `verify-bundle`, `doctor` keeping JSON stdout), plus HUMAN errors on stderr (`ERROR — Usage error:` / `ERROR — <kind>:`, `Fix:`, `Try: launchguard-pro help <command>`).
+  - Braille progress spinner on stderr for `gate`, `scan`, `sellsim` in HUMAN mode when `process.stderr.isTTY` and `LAUNCHGUARD_NO_PROGRESS !== "1"`, cleared before output prints.
+  - ANSI colour on verdict words (`ALLOW` green, `WARN` yellow, `BLOCK` red) and stderr `ERROR` prefix (red) when HUMAN + `process.stdout.isTTY` + `NO_COLOR` unset + `TERM !== "dumb"`.
+- **§7 Test-pin updates (old `--human` routing -> new HUMAN stdout routing):**
+  1. `test/step3-cli.test.js:79` (`CLI gate --human`): before: `JSON.parse(stdout)` + `stderr.startsWith("BLOCK")`; after: `assert.throws(() => JSON.parse(stdout))` + `stdout.startsWith("BLOCK")` + `stdout.includes("mintAuthorityActive")` + `stderr === ""`.
+  2. `test/step10-part-a-cli-parser.test.js:117,136` (`A2`): before: `--human gate` expected `stderr` `/^ALLOW — /` + `JSON.parse(stdout)`, `--human frobnicate` expected `JSON.parse(stdout)`; after: `--human gate` asserts `stdout` `/^ALLOW — /` & `/Mint:/` + `stderr === ""`, `--human frobnicate` asserts `stdout === ""` + `stderr` `/ERROR — Usage error:.*frobnicate/`.
+  3. `test/step10-part-c-wording.test.js:374` (`C10`): before: `--human` asserted `res.stderr` `/holder_count is a floor/` + `JSON.parse(res.stdout)`; after: `--human` asserts `res.stdout` `/holder_count is a floor/` + `res.stderr === ""`, and `--json` asserts `facts`/`confidence` JSON contract unchanged.
+  4. `test/audit-a6-gate-proscore-cli.test.js:228` (`#14`): before: `scan ... --human` parsed `stdout` JSON + checked `stderr` `^BLOCK\b`; after: JSON mode verifies `out.gate`/`deep`/`proAssessment`/`bundle`, and `--human` asserts `stdout` `^BLOCK\b` + `transfersPaused` + `stderr === ""`.
+  5. `test/audit-e2-cli-strict.test.js:450` (`E2 case 15`): before: `--bogus --lenient --human` expected `JSON.parse(stdout)` + `ALLOW —` on `stderr`; after: `WARNING:.*--bogus` on `stderr`, `^ALLOW —` on `stdout` (non-JSON).
+  6. `test/step6-cli-holdersource.test.js:82-109` (`repair-cli`): before: `cliSellsim` passed `--human` and parsed `stdout` JSON + checked `stderr.startsWith("A sell of...")`; after: `cliSellsim` uses JSON mode for `sell_simulation` assertions, and `--human` asserts `stdout.startsWith("A sell of 1000000 base units")` + no `degrad`/`coverage` + `stderr === ""`.
+- **New UX tests (`test/test-cli-ux.mjs`):** Added 9 tests covering global/per-command help, `help bogus`, `--version`, bare invocation, `resolveOutputMode`, JSON unknown-command contract, HUMAN rendering, `NO_COLOR`/`TERM=dumb`, and progress spinner.
+
+
 
 

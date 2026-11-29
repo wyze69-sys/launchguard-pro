@@ -76,12 +76,13 @@ test("CLI gate: gated stub mint (mint authority active) -> exit 1, verdict block
   assert.ok(out.verdict.headline.startsWith("BLOCK"));
 });
 
-test("CLI gate --human: verdict line on stderr only, stdout stays pure JSON", async () => {
+test("CLI gate --human: human report on stdout, stderr empty", async () => {
   const { code, stdout, stderr } = await cli(["gate", MINT_2022, "--human"]);
   assert.equal(code, 1);
-  JSON.parse(stdout);
-  assert.ok(stderr.startsWith("BLOCK"), stderr);
-  assert.ok(stderr.includes("mintAuthorityActive"), stderr);
+  assert.throws(() => JSON.parse(stdout));
+  assert.ok(stdout.startsWith("BLOCK"), stdout);
+  assert.ok(stdout.includes("mintAuthorityActive"), stdout);
+  assert.equal(stderr, "");
 });
 
 test("CLI gate: unknown mint -> exit 2 with mint_not_found error object", async () => {

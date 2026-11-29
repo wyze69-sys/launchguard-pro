@@ -375,8 +375,12 @@ test("C10: CLI gate --human notes holder_count floor (>=20) in stderr headline w
     const res = await run(process.execPath, [CLI, "gate", MINT_CLASSIC, "--human"], {
       env: { ...process.env, LAUNCHGUARD_RPC_MAINNET: endpoint },
     });
-    assert.match(res.stderr, /holder_count is a floor \(>=20\)/i);
-    const json = JSON.parse(res.stdout);
+    assert.match(res.stdout, /holder_count is a floor \(>=20\)/i);
+    assert.equal(res.stderr, "");
+    const jsonRes = await run(process.execPath, [CLI, "gate", MINT_CLASSIC, "--json"], {
+      env: { ...process.env, LAUNCHGUARD_RPC_MAINNET: endpoint },
+    });
+    const json = JSON.parse(jsonRes.stdout);
     assert.ok(!Object.hasOwn(json.facts, "holder_count_is_floor"), "JSON v1 facts keys must not change");
     assert.ok(json.confidence.reasons.some((r) => /Holder count is a floor/i.test(r)));
   } finally {

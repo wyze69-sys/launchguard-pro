@@ -447,12 +447,12 @@ test("E2 case 15: --lenient converts strict CLI validation failures into stderr 
     for (const line of res.stdout.trim().split(/\r?\n/)) JSON.parse(line);
   }
 
-  // --human + --lenient: both WARNING and human headline appear on stderr; stdout remains pure JSON
+  // --human + --lenient: WARNING appears on stderr; full human report (not JSON) appears on stdout
   const humanRes = await cli(["gate", MINT_CLASSIC, "--bogus", "--lenient", "--human"]);
   assert.equal(humanRes.code, 0);
-  JSON.parse(humanRes.stdout);
+  assert.throws(() => JSON.parse(humanRes.stdout));
   assert.match(humanRes.stderr, /WARNING:.*--bogus/);
-  assert.match(humanRes.stderr, /ALLOW —/);
+  assert.match(humanRes.stdout, /^ALLOW —/);
 });
 
 test("E2 Decision 1 regressions: watch policy/preset/blacklist, scan --bundle without --deep, timeline without --state, gate --cluster", async () => {

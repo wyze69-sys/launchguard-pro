@@ -115,9 +115,10 @@ test("A1: --lenient BEFORE missing value flag genuinely downgrades to warning st
 
 test("A2: global flags (--human, --cluster, --lenient) before the command word work; unknown first token fails", async () => {
   const h = await cli(["--human", "gate", MINT_CLASSIC]);
-  assert.equal(h.code, 0, h.stdout);
-  assert.match(h.stderr, /^ALLOW — /);
-  assert.equal(JSON.parse(h.stdout).command, "gate");
+  assert.equal(h.code, 0, h.stderr);
+  assert.match(h.stdout, /^ALLOW — /);
+  assert.match(h.stdout, /Mint:\s+/);
+  assert.equal(h.stderr, "");
 
   const c = await cli(["--cluster", "mainnet-beta", "gate", MINT_CLASSIC]);
   assert.equal(c.code, 0, c.stdout);
@@ -134,8 +135,8 @@ test("A2: global flags (--human, --cluster, --lenient) before the command word w
 
   const u2 = await cli(["--human", "frobnicate"]);
   assert.equal(u2.code, 2);
-  assert.match(u2.stderr, /ERROR — /);
-  assert.match(JSON.parse(u2.stdout).error.message, /frobnicate/);
+  assert.equal(u2.stdout, "");
+  assert.match(u2.stderr, /ERROR — Usage error:.*frobnicate/);
 });
 
 test("A3: -- separator supports dash-prefixed positionals across commands; missing/dropped batch file is hard exit 2 even under --lenient", async () => {
