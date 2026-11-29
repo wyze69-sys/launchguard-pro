@@ -655,4 +655,15 @@ All files under `cohort/` remain completely untouched (`git diff 7a7e425 -- coho
   - Solana devnet memo tx: `5BKZmDnFtbD6vgYqzGQCSVCjVsz8QAVusDNWQ8kSMNWYj5DLWNVtchDZkNTXVXYejraFpsPdnMrAosGjjcP5K4mL` (slot `527495758`, 2026-11-29 13:22 Asia/Phnom_Penh, signed by `8bWFLsvxctcnxwGrXzAiPb1eTsJU6hJxwRtJGQkVkzLM`).
 - **Immutability verification:** `study/REGISTRATION.md` left completely untouched (SHA-256 remains `c4c55c1abce73e8a17889ccd188087388b4548325a4290d55e34a06acef74ff0`), and no code or Prompt 17 registered file changed (10/10 manifest SHA-256 hashes unchanged).
 
+---
+
+## Prompt 18 — README accuracy update (study v2, float concentration, layout)
+
+- **README updates (`README.md`):** Applied the 4 verbatim documentation updates:
+  1. **What it checks §2:** Updated holder concentration description to float-based measurement, unified component, pool-exclusion requirements (verified pool, `>= $10,000` two-sided depth, LP locked beyond 7 days), `$1,000` exit probe flag (`< $800`), and indeterminate reporting when float is unknown.
+  2. **Validation:** Updated to study v2 protocol (`study/STUDY-DESIGN-V2.md`, 4 fixed UTC windows `2026-11-30` to `2026-12-03`, 25/day = 100 total, 12h/24h blind horizons, three-valued 7d DexScreener labelling, pre-registered bars & inconclusive rule, `study/REGISTRATION.md` bundle published in `7e276cec` in `wyze69-sys/launchguard`, pilot `cohort/` note, `cohort-v2/`).
+  3. **Project layout:** Added subfolder names (`chain/`, `venues/`, `scoring/`, `checks/`, `evidence/`, `ops/`) and `custody.js`, updated `FREEZE.md` note (A-10 + v2 re-freeze), updated `test/` count to 564 tests, and added `study/`, `cohort-v2/`, `cohort/`, and `cohort-tools/` descriptions.
+- **Immutability & verification:** No registered study file was touched (`study/REGISTRATION.md` SHA-256 `c4c55c1abce73e8a17889ccd188087388b4548325a4290d55e34a06acef74ff0` and all 10 manifest hashes unchanged); `node --test "test/*.test.js"` passed 564/564.
+
+
 

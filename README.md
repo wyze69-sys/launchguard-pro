@@ -13,7 +13,7 @@ LaunchGuard Pro is the paid, much deeper successor of the free browser-based Lau
 ## What it checks
 
 1. **Token control facts** — mint authority, freeze authority, permanent delegate, default-frozen accounts, non-transferable, transfer fees/hooks, Token-2022 extensions. The dangerous ones are *hard gates*: if any is present, the verdict is BLOCK no matter how good everything else looks.
-2. **Holder concentration** — whale tiers, top-holder share, compound concentration, with pool-held supply treated honestly (excluded from the "whale" numerator only when the pool's vaults and two-sided depth are actually verified).
+2. **Holder concentration** — measured against the token's float (total supply minus verified bonding-curve inventory): the largest holder, the top 10, and the creator are combined into a single concentration component, so the same supply is never counted twice. Pool-held supply is excluded from the ranking only when the pool is verified, its two-sided depth is at least $10,000, and its LP is locked beyond 7 days; a verified $1,000 exit probe that returns under $800 adds its own flag. When the float cannot be determined, the result says so (indeterminate) instead of guessing.
 3. **Venues and real depth** — decodes pools on Raydium (AMM v4, CPMM, CLMM), Orca Whirlpool, PumpSwap, pump.fun bonding curves, and Meteora (DLMM, DAMM v2, DBC), and measures the actual quote-side depth from vault balances. Prices are never invented: if every price source fails, amounts stay in SOL and USD is `unknown`.
 4. **LP evidence** — where the LP tokens actually are: burned (incinerator), locked (Jupiter Lock, Streamflow — decoded from the locker's own state, with expiry respected), plain wallets, or unclassified. The buckets always sum to the real supply.
 5. **Sell simulation** — the "can I actually get out?" test. It builds a real sell transaction for the largest holder and simulates it (nothing is ever broadcast). Results are three-state and never blurred together: *confirmed restriction*, *ordinary failure* (e.g. slippage), or *inconclusive*. A round-trip check can even show a loss on a trade the quote claimed was profitable.
@@ -52,26 +52,29 @@ Three design rules run through the whole codebase:
 
 ## Validation (why the core is frozen)
 
-LaunchGuard Pro is being validated **prospectively**: fresh pump.fun tokens are scored about 60 minutes after launch, the scores are frozen in an append-only file *before* anyone knows the outcome, and each token is labelled 7 days later (price outcome via DexScreener, same-hour RugCheck verdict stored for comparison). The pre-registered pass bar requires at least 100 tokens across at least 4 windows, a hit rate ≥ 50% on tokens that went bad, false alarms ≤ 40%, beating a trivial baseline by ≥ 15 points, and matching or beating RugCheck's hit rate with strictly fewer false alarms. The product gets listed for sale only if it passes (or the owner explicitly overrides in writing). Study data lives in `cohort/` and the labelling tool in `cohort-tools/` — both are append-only by design.
+LaunchGuard Pro is being validated **prospectively** under a pre-registered protocol (study v2, locked 2026-11-28; the full protocol is `study/STUDY-DESIGN-V2.md`). Fresh pump.fun tokens — the first 25 launches of each UTC day across 4 fixed windows (2026-11-30 to 2026-12-03), 100 in total — are scored about 60 minutes after launch, with the verdict, the buyer action it implies, and a same-session RugCheck verdict frozen in append-only files *before* anyone knows the outcome. Every token is also re-scored blind at 12 and 24 hours (a descriptive comparison arm that never affects the verdict) and labelled 7 days later from DexScreener prices and liquidity under a three-valued rule (collapsed / survived / unknown — an outage is never silently scored as either). The pre-registered bars: a hit rate of at least 50% over **all** tokens that went bad (including tokens the scan failed on or could not fully determine), false discoveries at most 40% of warnings, a buyer-cost margin of at least 5 loss points over the best trivial baseline at 3:1 miss-to-alarm costs, at least 80% determinate coverage, and — on the paired subset — a hit rate at least RugCheck's with strictly fewer false discoveries. Unresolved outcomes that could reverse a bar make the result inconclusive rather than passed. The protocol, the frozen core, and every study tool are pinned by SHA-256 in a registration bundle (`study/REGISTRATION.md`) whose hash was published before window 1 in a public GitHub commit (7e276cec in wyze69-sys/launchguard). The product gets listed for sale only if the study meets its pre-registered bars (or the owner explicitly overrides in writing). An earlier pilot cohort (80 tokens, in `cohort/`) is kept as pilot evidence; it is not the listing gate. Study tooling lives in `cohort-tools/` and the v2 study data in `cohort-v2/` — append-only by design.
 
 ## Project layout
 
 - `src/cli.js` — the entry point and all commands.
 - `src/lib/` — the library modules, one responsibility each:
   - *Frozen core (root, never edited):* `risk.js` (scoring), `solana.js` (RPC), `config.js`, `memo.js` (on-chain memo anchors), `report.js` (rendering).
-  - *Fact layer:* `batchfetch.js` (batched RPC reads), `factcache.js`, `layouts.js` (account layouts), `pda.js`, `tlv.js` (Token-2022 extension decoding).
-  - *Venues & liquidity:* `venues.js`, `depth.js`, `lp.js`.
-  - *Scoring & policy:* `gate.js`, `proscore.js` (itemised Pro assessment above the frozen core).
-  - *Checks & signals:* `sellsim.js`, `deep.js`, `metadata.js`.
-  - *Evidence:* `bundle.js`, `timeline.js`.
-  - *Operations:* `batch.js`, `watch.js`.
-  - The Pro modules are being grouped into subfolders (`chain/`, `venues/`, `scoring/`, `checks/`, `evidence/`, `ops/`); the frozen core stays at the root.
+  - *Fact layer (`chain/`):* `batchfetch.js` (batched RPC reads), `custody.js` (holder classification, curve authentication, pool verification), `factcache.js`, `layouts.js` (account layouts), `pda.js`, `tlv.js` (Token-2022 extension decoding).
+  - *Venues & liquidity (`venues/`):* `venues.js`, `depth.js`, `lp.js`.
+  - *Scoring & policy (`scoring/`):* `gate.js`, `proscore.js` (itemised Pro assessment above the frozen core).
+  - *Checks & signals (`checks/`):* `sellsim.js`, `deep.js`, `metadata.js`.
+  - *Evidence (`evidence/`):* `bundle.js`, `timeline.js`.
+  - *Operations (`ops/`):* `batch.js`, `watch.js`.
+  - The Pro modules are grouped into subfolders (`chain/`, `venues/`, `scoring/`, `checks/`, `evidence/`, `ops/`); the frozen core stays at the root.
 - `policies/` — the built-in presets (strict / balanced / degen) as policy JSON.
 - `docs/JSON_CONTRACT_V1.md` — the frozen output contract.
-- `FREEZE.md` — the scoring-core freeze: hashes, the exact change list vs the free scorer, and the ambiguity register (A1–A6) recording how spec gaps were resolved.
+- `FREEZE.md` — the scoring-core freeze: hashes, the exact change list vs the free scorer, and the ambiguity register (A1–A6) recording how spec gaps were resolved; it also carries the A-10 wording amendment and the v2 re-freeze amendment (2026-11-28) recording the enhanced core's hashes.
 - `CHECKPOINT.md` — the build and verification record, step by step.
-- `test/` — the test suite (474 tests, Node's built-in runner, no dependencies).
-- `cohort/`, `cohort-tools/` — the prospective validation study data and its tools.
+- `test/` — the test suite (564 tests, Node's built-in runner, no dependencies).
+- `study/` — the locked study v2 protocol and the registration bundle manifest.
+- `cohort-v2/` — the v2 study's append-only data (enrollment, scores, horizons, labels).
+- `cohort/` — the cancelled pilot cohort (80 records, kept as pilot evidence only).
+- `cohort-tools/` — the study tools: the v1 pilot tools plus the v2 collection runner, labeller, analysis, and controls.
 - `validation/` — verification evidence from every review round (not in the review zip; available on request).
 
 ## Running it
